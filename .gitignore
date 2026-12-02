@@ -1,0 +1,8 @@
+*.exe
+build/
+models/*.bin
+models/*.json
+__pycache__/
+*.pyc
+.DS_Store
+gmon.out
