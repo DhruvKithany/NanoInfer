@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NanoInfer — Real GPT-2 124M Logit &amp; Entropy Trace Viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#070709; --surface:#0e0e13; --border:rgba(255,255,255,0.09); --text:#f4f3ef; --muted:#94938e; --accent:#38bdf8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; padding:2.5rem 1.5rem; }
+    .wrap { max-width:1080px; margin:0 auto; }
+    header { margin-bottom:2rem; border-bottom:1px solid var(--border); padding-bottom:1.5rem; }
+    .kicker { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:0.5rem; }
+    h1 { font-family:'Instrument Serif',serif; font-size:clamp(2.2rem,4vw,3.2rem); font-weight:400; line-height:1.05; }
+    .sub { color:var(--muted); margin-top:0.5rem; font-size:0.95rem; max-width:70ch; }
+    .grid { display:grid; grid-template-columns:1.2fr 1fr; gap:1.5rem; align-items:start; }
+    @media (max-width:860px) { .grid { grid-template-columns:1fr; } }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:1.25rem; }
+    .tok-stream { line-height:2.0; font-family:'JetBrains Mono',monospace; font-size:13px; margin-top:0.75rem; }
+    .tok { display:inline-block; padding:2px 5px; margin:2px; border-radius:4px; border:1px solid var(--border); cursor:pointer; background:#14141c; }
+    .tok.active { border-color:var(--accent); background:rgba(56,189,248,0.15); }
+    .metrics { display:grid; grid-template-columns:repeat(2,1fr); gap:0.75rem; margin-bottom:1rem; }
+    .metric { background:#13131a; border:1px solid var(--border); border-radius:6px; padding:0.75rem; }
+    .metric-lbl { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); }
+    .metric-val { font-family:'JetBrains Mono',monospace; font-size:1.1rem; margin-top:0.2rem; }
+    .bar-row { display:grid; grid-template-columns:110px 1fr 56px; align-items:center; gap:0.6rem; margin-bottom:0.55rem; font-family:'JetBrains Mono',monospace; font-size:12px; }
+    .bar-track { height:14px; background:#13131a; border-radius:4px; overflow:hidden; }
+    .bar-fill { height:100%; background:var(--accent); }
+    .controls { margin-top:0.75rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="kicker">GPT-2 124M · Real Engine Trace</div>
+      <h1>NanoInfer Logit &amp; Entropy Inspector</h1>
+      <p class="sub">Driven by real JSON traces exported from <code>nanoinfer.exe --json-trace trace.json</code>. Click any generated token to inspect its exact top-5 probabilities and Shannon entropy.</p>
+      <div class="controls">
+        <span>Load trace JSON:</span>
+        <input type="file" id="file-input" accept=".json">
+        <span id="trace-meta"></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="kicker">Generated Sequence (Click Token)</div>
+        <div id="prompt-box" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-top:0.5rem;"></div>
+        <div class="tok-stream" id="tok-stream">Loading trace.json...</div>
+      </div>
+
+      <div class="card">
+        <div class="kicker">Step Telemetry</div>
+        <div class="metrics" style="margin-top:0.75rem;">
+          <div class="metric"><div class="metric-lbl">Shannon Entropy</div><div class="metric-val" id="m-ent">—</div></div>
+          <div class="metric"><div class="metric-lbl">Top-1 Probability</div><div class="metric-val" id="m-top1">—</div></div>
+        </div>
+        <div class="kicker" style="margin-bottom:0.6rem;">Top-5 Candidate Distribution</div>
+        <div id="bars"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let traceData = null;
+
+    function selectStep(idx) {
+      if (!traceData || !traceData.steps[idx]) return;
+      document.querySelectorAll('.tok').forEach((el, i) => el.classList.toggle('active', i === idx));
+      const st = traceData.steps[idx];
+      document.getElementById('m-ent').textContent = `${st.entropy.toFixed(3)} bits`;
+      document.getElementById('m-top1').textContent = `${(st.top1 * 100).toFixed(1)}%`;
+      const bars = document.getElementById('bars');
+      bars.innerHTML = '';
+      st.top5.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'bar-row';
+        row.innerHTML = `
+          <span>${JSON.stringify(item.tok)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${(item.p * 100).toFixed(1)}%"></div></div>
+          <span style="text-align:right">${(item.p * 100).toFixed(1)}%</span>
+        `;
+        bars.appendChild(row);
+      });
+    }
+
+    function renderTrace(data) {
+      traceData = data;
+      document.getElementById('trace-meta').textContent =
+        `Prefill: ${data.prefill_tok_s.toFixed(1)} tok/s | Decode: ${data.decode_tok_s.toFixed(1)} tok/s | T=${data.temp}`;
+      document.getElementById('prompt-box').textContent = `Prompt: "${data.prompt}"`;
+      const stream = document.getElementById('tok-stream');
+      stream.innerHTML = '';
+      data.steps.forEach((st, idx) => {
+        const span = document.createElement('span');
+        span.className = 'tok';
+        span.textContent = st.token.replace(/\n/g, '\\n');
+        span.onclick = () => selectStep(idx);
+        stream.appendChild(span);
+      });
+      if (data.steps.length > 0) selectStep(0);
+    }
+
+    document.getElementById('file-input').addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => renderTrace(JSON.parse(r.result));
+      r.readAsText(f);
+    });
+
+    fetch('trace.json').then(r => r.ok ? r.json() : null).then(d => {
+      if (d) renderTrace(d);
+      else document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or select a trace JSON file above.';
+    }).catch(() => {
+      document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or select a trace JSON file above.';
+    });
+  </script>
+</body>
+</html>

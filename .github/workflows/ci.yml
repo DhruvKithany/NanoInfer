@@ -1,0 +1,40 @@
+name: NanoInfer CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: release-gcc
+            build_type: Release
+            sanitizers: "OFF"
+          - name: debug-gcc
+            build_type: Debug
+            sanitizers: "OFF"
+          - name: asan-ubsan-gcc
+            build_type: Debug
+            sanitizers: "ON"
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (${{ matrix.name }})
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DNANOINFER_ENABLE_SANITIZERS=${{ matrix.sanitizers }}
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run C++ Unit Tests
+        run: ctest --test-dir build --output-on-failure
