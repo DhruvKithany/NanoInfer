@@ -3,105 +3,598 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NanoInfer — Real GPT-2 124M Logit &amp; Entropy Trace Viewer</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>NanoInfer — GPT-2 124M Logit &amp; Entropy Trace Inspector</title>
   <style>
-    :root { --bg:#070709; --surface:#0e0e13; --border:rgba(255,255,255,0.09); --text:#f4f3ef; --muted:#94938e; --accent:#38bdf8; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; padding:2.5rem 1.5rem; }
-    .wrap { max-width:1080px; margin:0 auto; }
-    header { margin-bottom:2rem; border-bottom:1px solid var(--border); padding-bottom:1.5rem; }
-    .kicker { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:0.5rem; }
-    h1 { font-family:'Instrument Serif',serif; font-size:clamp(2.2rem,4vw,3.2rem); font-weight:400; line-height:1.05; }
-    .sub { color:var(--muted); margin-top:0.5rem; font-size:0.95rem; max-width:70ch; }
-    .grid { display:grid; grid-template-columns:1.2fr 1fr; gap:1.5rem; align-items:start; }
-    @media (max-width:860px) { .grid { grid-template-columns:1fr; } }
-    .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:1.25rem; }
-    .tok-stream { line-height:2.0; font-family:'JetBrains Mono',monospace; font-size:13px; margin-top:0.75rem; }
-    .tok { display:inline-block; padding:2px 5px; margin:2px; border-radius:4px; border:1px solid var(--border); cursor:pointer; background:#14141c; }
-    .tok.active { border-color:var(--accent); background:rgba(56,189,248,0.15); }
-    .metrics { display:grid; grid-template-columns:repeat(2,1fr); gap:0.75rem; margin-bottom:1rem; }
-    .metric { background:#13131a; border:1px solid var(--border); border-radius:6px; padding:0.75rem; }
-    .metric-lbl { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); }
-    .metric-val { font-family:'JetBrains Mono',monospace; font-size:1.1rem; margin-top:0.2rem; }
-    .bar-row { display:grid; grid-template-columns:110px 1fr 56px; align-items:center; gap:0.6rem; margin-bottom:0.55rem; font-family:'JetBrains Mono',monospace; font-size:12px; }
-    .bar-track { height:14px; background:#13131a; border-radius:4px; overflow:hidden; }
-    .bar-fill { height:100%; background:var(--accent); }
-    .controls { margin-top:0.75rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); }
+    :root {
+      --bg: #0b0d10;
+      --panel: #12151a;
+      --surface: #161a21;
+      --line: #272b33;
+      --text: #e8e8e6;
+      --muted: #8b929c;
+      --accent: #38bdf8;
+      --amber: #c89b5c;
+      --green: #4ade80;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: var(--line); }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.4; }
+    body { overflow: hidden; }
+    @media (max-width: 960px) { body { overflow: auto; } }
+
+    .app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+    @media (max-width: 960px) { .app { height: auto; min-height: 100vh; } }
+
+    /* Top Bar */
+    .topbar {
+      min-height: 42px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+    }
+    .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 10px; white-space: nowrap; }
+    .wordmark { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: -0.02em; }
+    .descriptor { font-size: 12px; color: var(--muted); }
+    .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex-shrink: 0; }
+
+    button, .file-btn {
+      font-family: var(--sans);
+      font-size: 12px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 3px 9px;
+      height: 26px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button:hover:not(:disabled), .file-btn:hover { border-color: var(--muted); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button.is-active { border-color: var(--accent); color: var(--accent); }
+    #file-input { display: none; }
+
+    .status-text {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .status-text strong { color: var(--text); font-weight: 500; }
+
+    /* 3-Region Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 270px 1fr 360px;
+    }
+    @media (max-width: 1100px) {
+      .workspace { grid-template-columns: 230px 1fr 320px; }
+    }
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .panel-left { border-right: 1px solid var(--line); }
+    .panel-right { border-left: 1px solid var(--line); }
+
+    .sec { padding: 11px 13px; border-bottom: 1px solid var(--line); }
+    .sec:last-child { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    /* Left: Step Table */
+    .step-hdr {
+      display: grid;
+      grid-template-columns: 34px 1fr 58px 52px;
+      gap: 6px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .step-list {
+      flex: 1;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .step-row {
+      display: grid;
+      grid-template-columns: 34px 1fr 58px 52px;
+      gap: 6px;
+      align-items: center;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(39, 43, 51, 0.45);
+      cursor: pointer;
+    }
+    .step-row:hover { background: var(--surface); }
+    .step-row.is-active {
+      background: rgba(56, 189, 248, 0.10);
+      border-left: 2px solid var(--accent);
+      padding-left: 8px;
+    }
+    .step-idx { color: var(--muted); font-size: 11px; }
+    .step-tok { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .step-ent { text-align: right; color: var(--amber); font-size: 11px; }
+    .step-p1 { text-align: right; color: var(--muted); font-size: 11px; }
+
+    /* Center: Prompt, Token Stream, Entropy Chart */
+    .center {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg);
+      overflow-y: auto;
+    }
+    .center-sec {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .center-sec:last-child { border-bottom: none; flex: 1; display: flex; flex-direction: column; }
+
+    .prompt-box {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .prompt-tag { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 8px; }
+    .prompt-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+    .tok-stream {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .tok {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .tok:hover { border-color: var(--muted); }
+    .tok.is-active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      color: #ffffff;
+    }
+    .tok-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .chart-wrap {
+      flex: 1;
+      min-height: 190px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-legend {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .legend-items { display: flex; gap: 14px; }
+    .legend-dot { display: inline-block; width: 8px; height: 2px; vertical-align: middle; margin-right: 5px; }
+    #entropy-svg { width: 100%; flex: 1; min-height: 150px; display: block; }
+
+    .arch-bar {
+      padding: 8px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: space-between;
+    }
+
+    /* Right: Telemetry & Top-5 */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .kv-card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+    }
+    .kv-lbl {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .kv-val {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-list { display: flex; flex-direction: column; gap: 8px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 54px;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-tok {
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 2px 6px;
+      font-size: 11px;
+    }
+    .bar-tok.is-chosen { border-color: var(--accent); color: var(--accent); }
+    .bar-track { height: 12px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); }
+    .bar-pct { text-align: right; color: var(--text); font-size: 11px; }
+
+    .tel-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .tel-table td { padding: 4px 0; border-bottom: 1px solid rgba(39, 43, 51, 0.45); }
+    .tel-table tr:last-child td { border-bottom: none; }
+    .tel-table td:first-child { color: var(--muted); }
+    .tel-table td:last-child { text-align: right; color: var(--text); }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="kicker">GPT-2 124M · Real Engine Trace</div>
-      <h1>NanoInfer Logit &amp; Entropy Inspector</h1>
-      <p class="sub">Driven by real JSON traces exported from <code>nanoinfer.exe --json-trace trace.json</code>. Click any generated token to inspect its exact top-5 probabilities and Shannon entropy.</p>
-      <div class="controls">
-        <span>Load trace JSON:</span>
-        <input type="file" id="file-input" accept=".json">
-        <span id="trace-meta"></span>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="wordmark">NanoInfer</span>
+        <span class="descriptor">GPT-2 124M · C++20 AVX2 + INT8 trace</span>
       </div>
+      <div class="sep"></div>
+      <label class="file-btn" for="file-input">Load trace.json</label>
+      <input type="file" id="file-input" accept=".json">
+      <button type="button" id="btn-prev">Prev Step</button>
+      <button type="button" id="btn-next">Next Step</button>
+      <button type="button" id="btn-max-ent">Peak Entropy</button>
+      <div class="status-text" id="trace-meta">Loading trace.json...</div>
     </header>
 
-    <div class="grid">
-      <div class="card">
-        <div class="kicker">Generated Sequence (Click Token)</div>
-        <div id="prompt-box" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-top:0.5rem;"></div>
-        <div class="tok-stream" id="tok-stream">Loading trace.json...</div>
-      </div>
-
-      <div class="card">
-        <div class="kicker">Step Telemetry</div>
-        <div class="metrics" style="margin-top:0.75rem;">
-          <div class="metric"><div class="metric-lbl">Shannon Entropy</div><div class="metric-val" id="m-ent">—</div></div>
-          <div class="metric"><div class="metric-lbl">Top-1 Probability</div><div class="metric-val" id="m-top1">—</div></div>
+    <div class="workspace">
+      <!-- LEFT: Step Timeline -->
+      <aside class="panel panel-left">
+        <div class="sec" style="padding-bottom:8px;">
+          <div class="sec-head" style="margin-bottom:0;">
+            <span>Decode Steps</span>
+            <span id="step-count">—</span>
+          </div>
         </div>
-        <div class="kicker" style="margin-bottom:0.6rem;">Top-5 Candidate Distribution</div>
-        <div id="bars"></div>
-      </div>
+        <div class="step-hdr">
+          <span>#</span>
+          <span>Token</span>
+          <span style="text-align:right">H(bits)</span>
+          <span style="text-align:right">Top-1</span>
+        </div>
+        <div class="step-list" id="step-list"></div>
+      </aside>
+
+      <!-- CENTER: Token Stream + Entropy Curve -->
+      <main class="center">
+        <div class="center-sec">
+          <div class="sec-head">
+            <span>Input Prompt</span>
+            <span id="prompt-tokens-info">Prefill Context</span>
+          </div>
+          <div class="prompt-box">
+            <div><span class="prompt-tag">PROMPT</span><span id="prompt-text">—</span></div>
+            <div class="prompt-meta" id="prompt-meta">—</div>
+          </div>
+        </div>
+
+        <div class="center-sec">
+          <div class="sec-head">
+            <span>Generated Sequence (Click Token to Inspect Logits)</span>
+            <span>Dot Color: Low → High Entropy</span>
+          </div>
+          <div class="tok-stream" id="tok-stream">Loading trace.json...</div>
+        </div>
+
+        <div class="center-sec">
+          <div class="sec-head">
+            <span>Step-by-Step Shannon Entropy &amp; Top-1 Confidence</span>
+            <span id="chart-cursor-label">—</span>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-legend">
+              <div class="legend-items">
+                <span><span class="legend-dot" style="background:var(--amber);"></span>Entropy (bits, 0–8)</span>
+                <span><span class="legend-dot" style="background:var(--accent);"></span>Top-1 Prob (%)</span>
+              </div>
+              <span id="chart-summary">—</span>
+            </div>
+            <svg id="entropy-svg" viewBox="0 0 720 180" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+
+        <div class="arch-bar">
+          <span>Model: GPT-2 Small (124M)</span>
+          <span>12 Layers · 12 Heads · d_head=64</span>
+          <span>Vocab: 50,257 Byte-Level BPE</span>
+          <span>Layout: [layer][head][max_T][d_head]</span>
+        </div>
+      </main>
+
+      <!-- RIGHT: Telemetry & Candidate Distribution -->
+      <aside class="panel panel-right">
+        <div class="sec">
+          <div class="sec-head">
+            <span>Selected Step Telemetry</span>
+            <span id="sel-step-badge" style="color:var(--accent);">STEP —</span>
+          </div>
+          <div class="kv-grid">
+            <div class="kv-card">
+              <div class="kv-lbl">Sampled Token</div>
+              <div class="kv-val" id="m-tok">—</div>
+            </div>
+            <div class="kv-card">
+              <div class="kv-lbl">Shannon Entropy</div>
+              <div class="kv-val" id="m-ent" style="color:var(--amber);">—</div>
+            </div>
+            <div class="kv-card">
+              <div class="kv-lbl">Top-1 Probability</div>
+              <div class="kv-val" id="m-top1" style="color:var(--accent);">—</div>
+            </div>
+            <div class="kv-card">
+              <div class="kv-lbl">Tail Mass (&gt;Top-5)</div>
+              <div class="kv-val" id="m-tail">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <span>Top-5 Candidate Distribution</span>
+            <span>Softmax(z / T)</span>
+          </div>
+          <div class="bar-list" id="bars"></div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <span>Engine &amp; Sampling Config</span>
+            <span>trace.json</span>
+          </div>
+          <table class="tel-table">
+            <tr><td>Prefill Throughput</td><td id="cfg-prefill">—</td></tr>
+            <tr><td>Decode Throughput</td><td id="cfg-decode">—</td></tr>
+            <tr><td>Temperature</td><td id="cfg-temp">—</td></tr>
+            <tr><td>Top-K / Top-P</td><td id="cfg-topk-p">—</td></tr>
+            <tr><td>Min-P Threshold</td><td id="cfg-minp">—</td></tr>
+            <tr><td>Mean Step Entropy</td><td id="cfg-mean-ent">—</td></tr>
+          </table>
+        </div>
+      </aside>
     </div>
   </div>
 
   <script>
     let traceData = null;
+    let currentIdx = 0;
+
+    function entColor(h) {
+      if (h < 2.2) return '#4ade80';
+      if (h < 4.5) return '#38bdf8';
+      return '#c89b5c';
+    }
+
+    function drawChart(activeIdx) {
+      if (!traceData || !traceData.steps.length) return;
+      const svg = document.getElementById('entropy-svg');
+      const steps = traceData.steps;
+      const W = 720, H = 180;
+      const padL = 28, padR = 12, padT = 12, padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const maxH = 8.0;
+
+      const xFor = i => padL + (steps.length === 1 ? plotW / 2 : (i / (steps.length - 1)) * plotW);
+      const yEnt = h => padT + plotH - Math.min(1, h / maxH) * plotH;
+      const yProb = p => padT + plotH - Math.min(1, p) * plotH;
+
+      let grid = '';
+      for (const hTick of [0, 2, 4, 6, 8]) {
+        const y = yEnt(hTick).toFixed(1);
+        grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#272b33" stroke-width="1" stroke-dasharray="2 3"/>`;
+        grid += `<text x="4" y="${Number(y) + 3}" fill="#8b929c" font-family="monospace" font-size="9">${hTick}</text>`;
+      }
+
+      const entPts = steps.map((s, i) => `${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ');
+      const probPts = steps.map((s, i) => `${xFor(i).toFixed(1)},${yProb(s.top1).toFixed(1)}`).join(' ');
+
+      const ax = xFor(activeIdx).toFixed(1);
+      const ayEnt = yEnt(steps[activeIdx].entropy).toFixed(1);
+      const ayProb = yProb(steps[activeIdx].top1).toFixed(1);
+
+      let dots = '';
+      steps.forEach((s, i) => {
+        if (i === activeIdx) {
+          dots += `<circle cx="${ax}" cy="${ayEnt}" r="4.5" fill="#c89b5c" stroke="#0b0d10" stroke-width="1.5"/>`;
+          dots += `<circle cx="${ax}" cy="${ayProb}" r="4" fill="#38bdf8" stroke="#0b0d10" stroke-width="1.5"/>`;
+        }
+      });
+
+      svg.innerHTML = `
+        ${grid}
+        <line x1="${ax}" y1="${padT}" x2="${ax}" y2="${H - padB}" stroke="#38bdf8" stroke-width="1" stroke-opacity="0.5"/>
+        <polyline fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-opacity="0.85" points="${probPts}"/>
+        <polyline fill="none" stroke="#c89b5c" stroke-width="1.8" points="${entPts}"/>
+        ${dots}
+      `;
+    }
 
     function selectStep(idx) {
       if (!traceData || !traceData.steps[idx]) return;
-      document.querySelectorAll('.tok').forEach((el, i) => el.classList.toggle('active', i === idx));
+      currentIdx = idx;
+      document.querySelectorAll('.tok').forEach((el, i) => el.classList.toggle('is-active', i === idx));
+      const rows = document.querySelectorAll('.step-row');
+      rows.forEach((el, i) => el.classList.toggle('is-active', i === idx));
+      if (rows[idx]) rows[idx].scrollIntoView({ block: 'nearest' });
+
       const st = traceData.steps[idx];
+      const top5Sum = st.top5.reduce((acc, x) => acc + x.p, 0);
+      const tailMass = Math.max(0, 1 - top5Sum);
+
+      document.getElementById('sel-step-badge').textContent = `STEP ${String(idx + 1).padStart(2, '0')} / ${traceData.steps.length}`;
+      document.getElementById('chart-cursor-label').textContent = `Step ${idx + 1}: ${JSON.stringify(st.token)} · H=${st.entropy.toFixed(2)} bits`;
+      document.getElementById('m-tok').textContent = JSON.stringify(st.token.replace(/\n/g, '\\n'));
       document.getElementById('m-ent').textContent = `${st.entropy.toFixed(3)} bits`;
       document.getElementById('m-top1').textContent = `${(st.top1 * 100).toFixed(1)}%`;
+      document.getElementById('m-tail').textContent = `${(tailMass * 100).toFixed(1)}%`;
+
       const bars = document.getElementById('bars');
       bars.innerHTML = '';
       st.top5.forEach(item => {
+        const isChosen = item.tok === st.token;
         const row = document.createElement('div');
         row.className = 'bar-row';
         row.innerHTML = `
-          <span>${JSON.stringify(item.tok)}</span>
-          <div class="bar-track"><div class="bar-fill" style="width:${(item.p * 100).toFixed(1)}%"></div></div>
-          <span style="text-align:right">${(item.p * 100).toFixed(1)}%</span>
+          <span class="bar-tok ${isChosen ? 'is-chosen' : ''}">${JSON.stringify(item.tok)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, item.p * 100).toFixed(1)}%"></div></div>
+          <span class="bar-pct">${(item.p * 100).toFixed(1)}%</span>
         `;
         bars.appendChild(row);
       });
+
+      drawChart(idx);
     }
 
     function renderTrace(data) {
       traceData = data;
-      document.getElementById('trace-meta').textContent =
-        `Prefill: ${data.prefill_tok_s.toFixed(1)} tok/s | Decode: ${data.decode_tok_s.toFixed(1)} tok/s | T=${data.temp}`;
-      document.getElementById('prompt-box').textContent = `Prompt: "${data.prompt}"`;
+      const steps = data.steps || [];
+      const meanEnt = steps.length ? steps.reduce((a, s) => a + s.entropy, 0) / steps.length : 0;
+
+      document.getElementById('trace-meta').innerHTML =
+        `Prefill <strong>${data.prefill_tok_s.toFixed(1)} tok/s</strong> · Decode <strong>${data.decode_tok_s.toFixed(1)} tok/s</strong> · T=${data.temp}`;
+      document.getElementById('prompt-text').textContent = `"${data.prompt}"`;
+      document.getElementById('prompt-meta').textContent = `${steps.length} generated steps`;
+      document.getElementById('step-count').textContent = `${steps.length} steps`;
+      document.getElementById('chart-summary').textContent = `Mean H: ${meanEnt.toFixed(2)} bits`;
+
+      document.getElementById('cfg-prefill').textContent = `${data.prefill_tok_s.toFixed(2)} tok/s`;
+      document.getElementById('cfg-decode').textContent = `${data.decode_tok_s.toFixed(2)} tok/s`;
+      document.getElementById('cfg-temp').textContent = `${data.temp}`;
+      document.getElementById('cfg-topk-p').textContent = `k=${data.top_k} / p=${data.top_p}`;
+      document.getElementById('cfg-minp').textContent = `${data.min_p}`;
+      document.getElementById('cfg-mean-ent').textContent = `${meanEnt.toFixed(3)} bits`;
+
       const stream = document.getElementById('tok-stream');
+      const stepList = document.getElementById('step-list');
       stream.innerHTML = '';
-      data.steps.forEach((st, idx) => {
+      stepList.innerHTML = '';
+
+      steps.forEach((st, idx) => {
         const span = document.createElement('span');
         span.className = 'tok';
-        span.textContent = st.token.replace(/\n/g, '\\n');
+        span.innerHTML = `<span class="tok-dot" style="background:${entColor(st.entropy)}"></span><span>${st.token.replace(/\n/g, '\\n')}</span>`;
         span.onclick = () => selectStep(idx);
         stream.appendChild(span);
+
+        const row = document.createElement('div');
+        row.className = 'step-row';
+        row.innerHTML = `
+          <span class="step-idx">${String(idx + 1).padStart(2, '0')}</span>
+          <span class="step-tok">${st.token.replace(/\n/g, '\\n')}</span>
+          <span class="step-ent">${st.entropy.toFixed(2)}</span>
+          <span class="step-p1">${(st.top1 * 100).toFixed(0)}%</span>
+        `;
+        row.onclick = () => selectStep(idx);
+        stepList.appendChild(row);
       });
-      if (data.steps.length > 0) selectStep(0);
+
+      // Default to an interesting mid-sequence step with non-trivial distribution
+      if (steps.length > 0) {
+        const defaultIdx = Math.min(10, steps.length - 1);
+        selectStep(defaultIdx);
+      }
     }
+
+    document.getElementById('btn-prev').onclick = () => {
+      if (traceData && currentIdx > 0) selectStep(currentIdx - 1);
+    };
+    document.getElementById('btn-next').onclick = () => {
+      if (traceData && currentIdx < traceData.steps.length - 1) selectStep(currentIdx + 1);
+    };
+    document.getElementById('btn-max-ent').onclick = () => {
+      if (!traceData || !traceData.steps.length) return;
+      let best = 0;
+      traceData.steps.forEach((s, i) => { if (s.entropy > traceData.steps[best].entropy) best = i; });
+      selectStep(best);
+    };
 
     document.getElementById('file-input').addEventListener('change', e => {
       const f = e.target.files[0];
@@ -113,9 +606,9 @@
 
     fetch('trace.json').then(r => r.ok ? r.json() : null).then(d => {
       if (d) renderTrace(d);
-      else document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or select a trace JSON file above.';
+      else document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or load a trace JSON file.';
     }).catch(() => {
-      document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or select a trace JSON file above.';
+      document.getElementById('tok-stream').textContent = 'Run `nanoinfer --json-trace visualizer/trace.json` or load a trace JSON file.';
     });
   </script>
 </body>
