@@ -2,6 +2,8 @@
 
 A zero-dependency C++20 inference runtime for **GPT-2 small (124M)** featuring a real byte-level BPE tokenizer (50,257 vocab), contiguous preallocated `[layer][head][max_T][d_head]` KV-cache, AVX2 FMA + OpenMP matmul kernels, true INT8×INT8→INT32 GEMM, and a real-trace logit/entropy visualizer.
 
+**Recorded Trace Inspector (GitHub Pages):** https://dhruvkithany.github.io/NanoInfer/
+
 ## Architecture
 ```text
 HuggingFace GPT-2 (124M) ──► scripts/export_gpt2.py ──► gpt2_fp32.bin (474.70 MB)
