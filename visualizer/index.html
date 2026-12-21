@@ -116,6 +116,9 @@
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--line);
     }
+    @media (max-width: 640px) {
+      .masthead { position: static; }
+    }
     .masthead-inner {
       display: flex;
       align-items: center;
@@ -750,9 +753,16 @@
     }
 
     /* Horizontal Probability Spectrum Bars */
+    .bench-slot-note {
+      display: block;
+      margin-top: 5px;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
     .spectrum-header {
       display: grid;
-      grid-template-columns: 32px minmax(72px, 108px) 1fr 56px;
+      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
       gap: 10px;
       padding: 0 0 6px;
       border-bottom: 1px solid var(--line);
@@ -779,7 +789,7 @@
     }
     .spec-row {
       display: grid;
-      grid-template-columns: 32px minmax(72px, 108px) 1fr 56px;
+      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
       gap: 10px;
       align-items: center;
       font-family: var(--mono);
@@ -872,7 +882,7 @@
     }
     .spectrum-axis-row {
       display: grid;
-      grid-template-columns: 32px minmax(72px, 108px) 1fr 56px;
+      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
       gap: 10px;
       margin-top: 6px;
       font-family: var(--mono);
@@ -1102,6 +1112,41 @@
       box-shadow: inset 3px 0 0 var(--violet);
     }
     .bench-table .hl { color: #dfd4ff; font-weight: 600; }
+    @media (max-width: 640px) {
+      .table-scroll { overflow-x: visible; }
+      .bench-table { min-width: 0; }
+      .bench-table thead { display: none; }
+      .bench-table, .bench-table tbody, .bench-table tr, .bench-table td { display: block; width: 100%; }
+      .bench-table tr {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      .bench-table td {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        padding: 3px 0;
+        border-bottom: none;
+        text-align: right;
+      }
+      .bench-table td:first-child {
+        display: block;
+        text-align: left;
+        font-weight: 600;
+        color: var(--text);
+        margin-bottom: 4px;
+      }
+      .bench-table td::before {
+        content: attr(data-label);
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        text-align: left;
+      }
+      .bench-table td:first-child::before { content: none; }
+    }
     .match-chip {
       display: inline-block;
       margin-left: 6px;
@@ -1247,7 +1292,7 @@
         <span class="masthead-sub" id="header-config-summary">GPT-2 124M · Loading trace…</span>
       </div>
       <nav class="masthead-links" aria-label="Primary links">
-        <a href="https://dhruvkithany.github.io/lab/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; The Lab</a>
+        <a href="https://dhruvkithany.github.io/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; Portfolio</a>
         <a href="https://dhruvkithany.github.io/nanoinfer.html" class="nav-link" target="_blank" rel="noopener noreferrer">Case Study</a>
         <a href="https://github.com/DhruvKithany/NanoInfer" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
@@ -1285,6 +1330,7 @@
           <div class="bench-slot">
             <label class="bench-label" for="sel-temp">Sampling Temperature</label>
             <select id="sel-temp" class="bench-select" aria-describedby="bench-status"></select>
+            <span class="bench-slot-note">Recorded runs use top-k=40 · top-p=0.95 · min-p=0.05</span>
           </div>
 
           <div class="bench-slot">
@@ -1536,7 +1582,7 @@
     <div class="container footer-inner">
       <span>NanoInfer &middot; Recorded GPT-2 124M trace inspector (zero browser inference)</span>
       <nav class="masthead-links" aria-label="Footer links">
-        <a href="https://dhruvkithany.github.io/lab/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; The Lab</a>
+        <a href="https://dhruvkithany.github.io/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; Portfolio</a>
         <a href="https://dhruvkithany.github.io/nanoinfer.html" class="nav-link" target="_blank" rel="noopener noreferrer">Case Study</a>
         <a href="https://github.com/DhruvKithany/NanoInfer" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
@@ -2111,11 +2157,11 @@
           const matched = row.id === cfgId;
           return `
             <tr class="${matched ? 'is-matched' : ''}">
-              <td>${escapeHtml(row.label)}${matched ? '<span class="match-chip">active config</span>' : ''}</td>
-              <td class="num ${row.prefill >= 77 ? 'hl' : ''}">${row.prefill.toFixed(2)}</td>
-              <td class="num ${row.decode >= 62 ? 'hl' : ''}">${row.decode.toFixed(2)}</td>
-              <td class="num ${row.speedup === '5.23x' ? 'hl' : ''}">${row.speedup}</td>
-              <td class="num">${row.rss}</td>
+              <td data-label="Configuration">${escapeHtml(row.label)}${matched ? '<span class="match-chip">active config</span>' : ''}</td>
+              <td class="num ${row.prefill >= 77 ? 'hl' : ''}" data-label="Prefill (tok/s)">${row.prefill.toFixed(2)}</td>
+              <td class="num ${row.decode >= 62 ? 'hl' : ''}" data-label="Decode (tok/s)">${row.decode.toFixed(2)}</td>
+              <td class="num ${row.speedup === '5.23x' ? 'hl' : ''}" data-label="vs Scalar">${row.speedup}</td>
+              <td class="num" data-label="Peak RSS">${row.rss}</td>
             </tr>
           `;
         }).join('');
