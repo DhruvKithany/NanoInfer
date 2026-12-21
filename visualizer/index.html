@@ -3,35 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NanoInfer — Recorded GPT-2 124M Signal &amp; Entropy Trace Inspector</title>
-  <meta name="description" content="Offline recorded-trace inspector for the NanoInfer C++20 GPT-2 124M engine. Inspect per-token Shannon entropy, sampled vs Top-1 probabilities, and reconciled CPU benchmarks.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%230b0912%22 stroke=%22%23a78bfa%22 stroke-width=%224%22/><path d=%22M18 46V18l28 28V18%22 fill=%22none%22 stroke=%22%23e856b8%22 stroke-width=%225%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>">
+  <title>NanoInfer — Recorded GPT-2 124M Trace Inspector</title>
+  <meta name="description" content="Recorded-trace signal inspector for the NanoInfer C++20 GPT-2 124M inference engine. Inspect per-token Shannon entropy, sampled vs Top-1 probabilities, and reconciled CPU benchmarks.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 fill=%22%230c0a11%22/><path d=%22M18 48V16l28 32V16%22 fill=%22none%22 stroke=%22%23d946a8%22 stroke-width=%225%22 stroke-linecap=%22square%22/></svg>">
   <style>
     :root {
-      --bg: #08070c;
-      --surface: #100e17;
-      --surface-elev: #161322;
-      --surface-inset: #0b0912;
-      --line: #251f36;
-      --line-strong: #393052;
-      --text: #f3f0f8;
-      --text-2: #c2bbd3;
-      --muted: #938aa8;
+      /* Ink & paper palette — violet-tinted near-black, warm off-white */
+      --ink: #0c0a11;
+      --ink-subtle: #14111c;
+      --ink-active: #1c1726;
+      --paper: #f3f0e8;
+      --paper-2: #cfc9bc;
+      --muted: #9d96ab;
+      --rule: #2a2439;
+      --rule-strong: #433a5c;
 
-      /* Strict signal color roles */
-      --violet: #a78bfa;       /* Probability spectrum, Top-1 curve, interactive focus */
-      --violet-dim: #6d28d9;   /* Spectrum depth / area blend */
-      --magenta: #e856b8;      /* Shannon entropy curve & high-entropy heat peak */
-      --amber: #f5a623;        /* RESERVED EXCLUSIVELY for the sampled token */
-      --amber-soft: rgba(245, 166, 35, 0.14);
-      --danger: #f87171;
-      --ok: #a78bfa;
+      /* Strict signal roles — no blue, green, or red anywhere */
+      --violet: #9e80f5;       /* Top-1 probability & spectrum bars */
+      --magenta: #dd4ca9;      /* Entropy curve & high-entropy heat underline */
+      --amber: #f0a830;        /* Sampled token ONLY */
 
       --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
       --mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 
-      --radius: 6px;
-      --radius-sm: 4px;
       --max-w: 1320px;
     }
 
@@ -39,273 +34,148 @@
     [hidden] { display: none !important; }
 
     html {
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--mono);
-      font-size: 14px;
+      background: var(--ink);
+      color: var(--paper);
+      font-family: var(--sans);
+      font-size: 15px;
       line-height: 1.5;
-      scroll-behavior: smooth;
     }
 
     body {
       margin: 0;
       min-height: 100vh;
+      background: var(--ink);
+      color: var(--paper);
       overflow-x: clip;
-      background:
-        radial-gradient(ellipse 72% 420px at 50% -40px, rgba(167, 139, 250, 0.13), rgba(232, 86, 184, 0.05) 48%, transparent 78%),
-        radial-gradient(circle at 88% 22%, rgba(232, 86, 184, 0.045), transparent 36%),
-        var(--bg);
-      color: var(--text);
     }
 
-    /* Accessible focus rings */
     :focus-visible {
       outline: 2px solid var(--violet);
       outline-offset: 2px;
     }
+
     .skip-link {
       position: absolute;
       left: -9999px;
       top: 8px;
       z-index: 200;
       padding: 8px 14px;
-      background: var(--violet);
-      color: #0b0912;
-      font-weight: 700;
-      font-family: var(--mono);
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-weight: 600;
       text-decoration: none;
-      border-radius: var(--radius-sm);
     }
     .skip-link:focus { left: 12px; }
 
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    /* Subtle scrollbar */
-    * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-    *::-webkit-scrollbar { width: 6px; height: 6px; }
-    *::-webkit-scrollbar-track { background: transparent; }
-    *::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; }
-
-    .container {
+    .wrap {
       width: 100%;
       max-width: var(--max-w);
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 32px;
     }
-    @media (max-width: 640px) {
-      .container { padding: 0 14px; }
+    @media (max-width: 720px) {
+      .wrap { padding: 0 18px; }
     }
 
-    /* ---------- Masthead ---------- */
-    .masthead {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      background: rgba(8, 7, 12, 0.88);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line);
+    /* Thin quiet scrollbars */
+    * { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-thumb { background: var(--rule-strong); }
+
+    /* ---------- Header (flat, single bottom hairline, no glass/blur) ---------- */
+    .site-head {
+      border-bottom: 1px solid var(--rule);
     }
-    @media (max-width: 640px) {
-      .masthead { position: static; }
-    }
-    .masthead-inner {
+    .head-row {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 14px;
-      min-height: 58px;
-      padding-top: 8px;
-      padding-bottom: 8px;
+      gap: 12px 28px;
+      padding: 18px 0 14px;
       flex-wrap: wrap;
     }
-    .brand-group {
+    .brand {
       display: flex;
-      align-items: center;
-      gap: 12px;
+      align-items: baseline;
+      gap: 14px;
       flex-wrap: wrap;
       min-width: 0;
     }
     .wordmark {
       font-family: var(--serif);
-      font-size: 1.55rem;
-      font-weight: 600;
+      font-size: 1.75rem;
+      font-weight: 500;
       letter-spacing: -0.02em;
-      color: var(--text);
+      color: var(--paper);
       text-decoration: none;
       line-height: 1;
     }
-    .mode-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
-      border: 1px solid rgba(232, 86, 184, 0.45);
-      background: rgba(232, 86, 184, 0.08);
-      border-radius: 999px;
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #f4b6e2;
-      white-space: nowrap;
-    }
-    .mode-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--magenta);
-    }
-    .masthead-sub {
-      font-family: var(--mono);
-      font-size: 0.75rem;
+    .brand-note {
+      font-family: var(--sans);
+      font-size: 0.87rem;
       color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 340px;
+      word-spacing: 0.04em;
     }
-    .masthead-links {
+    .head-links {
       display: flex;
-      align-items: center;
-      gap: 16px;
+      align-items: baseline;
+      gap: 20px;
       flex-wrap: wrap;
     }
-    .nav-link {
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      color: var(--text-2);
+    .head-link {
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      color: var(--paper-2);
       text-decoration: none;
       border-bottom: 1px solid transparent;
-      padding: 2px 0;
-      transition: color 140ms ease, border-color 140ms ease;
-      white-space: nowrap;
+      padding-bottom: 1px;
     }
-    .nav-link:hover {
-      color: var(--text);
+    .head-link:hover {
+      color: var(--paper);
       border-bottom-color: var(--violet);
     }
 
-    /* ---------- Editorial Numbered Sections ---------- */
-    main { padding-bottom: 56px; }
-    .signal-section {
-      padding: 28px 0;
-      border-bottom: 1px solid var(--line);
+    /* ---------- Single Plain Controls Row ---------- */
+    .controls-band {
+      border-bottom: 1px solid var(--rule);
+      padding: 12px 0;
     }
-    .signal-section:last-of-type { border-bottom: none; }
-
-    .section-head {
+    .controls-row {
       display: flex;
-      align-items: baseline;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 12px 24px;
-      margin-bottom: 16px;
+      gap: 12px 22px;
       flex-wrap: wrap;
     }
-    .section-title-group {
+    .select-group {
       display: flex;
-      align-items: baseline;
-      gap: 12px;
+      align-items: flex-end;
+      gap: 14px 22px;
       flex-wrap: wrap;
+      min-width: 0;
+      flex: 1 1 560px;
     }
-    .sec-num {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.1em;
-      color: var(--violet);
-      text-transform: uppercase;
-      font-variant-numeric: tabular-nums;
-    }
-    .sec-title {
-      font-family: var(--serif);
-      font-size: clamp(1.25rem, 1.8vw, 1.55rem);
-      font-weight: 500;
-      letter-spacing: -0.015em;
-      color: var(--text);
-      margin: 0;
-      line-height: 1.2;
-    }
-    .sec-meta {
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* ---------- 01: Prompt & Sampling Lab Bench ---------- */
-    .bench-card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      overflow: hidden;
-    }
-    .honesty-strip {
+    .ctrl {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 4px 18px;
-      padding: 9px 16px;
-      background: rgba(167, 139, 250, 0.055);
-      border-bottom: 1px solid var(--line);
-      font-size: 0.75rem;
-      color: var(--text-2);
-      flex-wrap: wrap;
-    }
-    .honesty-strip strong { color: var(--text); font-weight: 600; }
-    .bench-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0;
-    }
-    @media (max-width: 980px) {
-      .bench-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 560px) {
-      .bench-grid { grid-template-columns: 1fr; }
-    }
-    .bench-slot {
-      padding: 14px 16px;
-      border-right: 1px solid var(--line);
+      flex-direction: column;
+      gap: 4px;
       min-width: 0;
     }
-    .bench-slot:last-child { border-right: none; }
-    @media (max-width: 980px) {
-      .bench-slot:nth-child(2n) { border-right: none; }
-      .bench-slot:nth-child(1), .bench-slot:nth-child(2) { border-bottom: 1px solid var(--line); }
-    }
-    @media (max-width: 560px) {
-      .bench-slot { border-right: none; border-bottom: 1px solid var(--line); }
-      .bench-slot:last-child { border-bottom: none; }
-    }
-    .bench-label {
-      display: block;
-      font-family: var(--mono);
-      font-size: 0.66rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
+    .ctrl label {
+      font-family: var(--sans);
+      font-size: 0.8rem;
       color: var(--muted);
-      margin-bottom: 7px;
     }
-    .bench-select {
-      width: 100%;
+    .ctrl select {
       min-height: 36px;
-      padding: 6px 28px 6px 10px;
-      font-family: var(--mono);
-      font-size: 0.78rem;
-      color: var(--text);
-      background: var(--surface-inset);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--radius-sm);
+      padding: 5px 30px 5px 10px;
+      font-family: var(--sans);
+      font-size: 0.88rem;
+      color: var(--paper);
+      background: var(--ink-subtle);
+      border: 1px solid var(--rule-strong);
+      border-radius: 2px;
       cursor: pointer;
       appearance: none;
       background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
@@ -313,1300 +183,988 @@
       background-size: 5px 5px, 5px 5px;
       background-repeat: no-repeat;
     }
-    .bench-select:hover { border-color: var(--violet); }
-    .bench-select option { background: #141120; color: var(--text); }
-    .bench-select option:disabled { color: #675e7b; }
-    .bench-static {
-      min-height: 36px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      font-family: var(--mono);
-      font-size: 0.79rem;
-      color: var(--text);
+    .ctrl select:hover { border-color: var(--violet); }
+    .ctrl select option { background: var(--ink-subtle); color: var(--paper); }
+    .ctrl select option:disabled { color: #6e667e; }
+    #sel-config { min-width: 280px; max-width: 100%; }
+    #sel-prompt { min-width: 185px; max-width: 100%; }
+    #sel-temp { min-width: 175px; max-width: 100%; }
+    @media (max-width: 640px) {
+      .select-group { flex-direction: column; align-items: stretch; flex-basis: 100%; }
+      #sel-config, #sel-prompt, #sel-temp { width: 100%; min-width: 0; }
     }
-    .bench-static small {
-      display: block;
-      font-size: 0.68rem;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-    .bench-footer {
+
+    .action-group {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 16px;
-      border-top: 1px solid var(--line);
-      background: rgba(8, 7, 12, 0.45);
+      gap: 16px;
       flex-wrap: wrap;
+      padding-bottom: 6px;
     }
-    .bench-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-height: 34px;
-      padding: 0 12px;
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      color: var(--text);
-      background: var(--surface-elev);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--radius-sm);
+    .plain-btn {
+      background: none;
+      border: none;
+      border-bottom: 1px solid var(--rule-strong);
+      padding: 3px 0;
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      color: var(--paper);
       cursor: pointer;
-      text-decoration: none;
-      transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
       white-space: nowrap;
     }
-    .btn:hover:not(:disabled):not([aria-disabled="true"]) {
-      border-color: var(--violet);
-      background: rgba(167, 139, 250, 0.11);
+    .plain-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+      color: #ffffff;
+      border-bottom-color: var(--violet);
     }
-    .btn:disabled, .btn[aria-disabled="true"] {
-      opacity: 0.42;
+    .plain-btn:disabled, .plain-btn[aria-disabled="true"] {
+      color: #675f78;
+      border-bottom-color: transparent;
       cursor: not-allowed;
     }
-    .btn-primary {
-      border-color: rgba(167, 139, 250, 0.6);
-      background: rgba(167, 139, 250, 0.12);
-      color: #f4f1ff;
-    }
-    .btn-magenta {
-      border-color: rgba(232, 86, 184, 0.55);
-      background: rgba(232, 86, 184, 0.10);
-      color: #fbd2ef;
-    }
-    .btn-magenta:hover:not(:disabled) {
-      border-color: var(--magenta);
-      background: rgba(232, 86, 184, 0.18);
-    }
-    .bench-status {
-      font-family: var(--mono);
-      font-size: 0.73rem;
-      color: var(--muted);
-      flex: 1;
-      text-align: right;
-      min-width: 180px;
-    }
-    @media (max-width: 720px) {
-      .bench-status { text-align: left; }
-    }
-    .bench-status.is-error { color: var(--danger); }
-    .bench-status.is-notice { color: #d8c8ff; }
     .file-input-hidden { display: none; }
 
-    /* Drop overlay */
+    .status-line {
+      margin-top: 8px;
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px 20px;
+      flex-wrap: wrap;
+    }
+    .status-line .is-error {
+      color: var(--paper);
+      border-bottom: 1px solid var(--magenta);
+      padding-bottom: 1px;
+    }
+    .status-line .is-notice {
+      color: var(--paper-2);
+    }
+
+    /* Drop banner */
     .drop-banner {
       position: fixed;
-      inset: 16px;
+      inset: 20px;
       z-index: 150;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(12, 9, 20, 0.92);
+      display: grid;
+      place-items: center;
+      background: rgba(12, 10, 17, 0.94);
       border: 2px dashed var(--violet);
-      border-radius: 10px;
       font-family: var(--serif);
       font-size: 1.5rem;
-      color: var(--text);
+      color: var(--paper);
       pointer-events: none;
     }
 
-    /* ---------- 02: Token Stream Hero ---------- */
-    .hero-surface {
-      background:
-        linear-gradient(180deg, rgba(22, 18, 36, 0.92) 0%, rgba(13, 11, 20, 0.96) 100%);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 24px 26px 20px;
+    /* ---------- Hero: Large Serif Token Stream (left) + Probability Spectrum (right) ---------- */
+    .hero-band {
+      padding: 28px 0 24px;
+      border-bottom: 1px solid var(--rule);
     }
-    @media (max-width: 640px) {
-      .hero-surface { padding: 18px 16px 16px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.48fr) minmax(300px, 1fr);
+      gap: 28px 48px;
+      align-items: start;
     }
-    .hero-prompt-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px 24px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--line);
-      margin-bottom: 20px;
-      flex-wrap: wrap;
+    @media (max-width: 980px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 28px; }
     }
-    .prompt-display {
-      min-width: 0;
-      flex: 1;
-    }
-    .prompt-eyebrow {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
+
+    .stream-col { min-width: 0; }
+    .prompt-lead {
+      font-family: var(--sans);
+      font-size: 0.85rem;
       color: var(--muted);
-      margin-bottom: 5px;
-    }
-    .prompt-text {
-      font-family: var(--serif);
-      font-size: 1.12rem;
-      color: var(--text-2);
-      margin: 0;
+      margin: 0 0 14px;
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .heat-legend {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--mono);
-      font-size: 0.69rem;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-    .heat-swatch {
-      width: 84px;
-      height: 8px;
-      border-radius: 99px;
-      border: 1px solid var(--line-strong);
-      background: linear-gradient(90deg, rgba(167, 139, 250, 0.10) 0%, rgba(167, 139, 250, 0.55) 45%, rgba(232, 86, 184, 0.88) 100%);
+    .prompt-lead strong {
+      font-family: var(--serif);
+      font-weight: 400;
+      color: var(--paper-2);
+      font-size: 0.98rem;
     }
 
-    /* Large Serif Token Stream with per-token entropy heat underlay */
+    /* Large readable serif token stream — 28–38px desktop */
     .tok-stream {
       font-family: var(--serif);
-      font-size: clamp(1.28rem, 2.35vw, 1.85rem);
-      line-height: 2.05;
-      color: var(--text);
+      font-size: clamp(1.45rem, 2.55vw, 2.25rem);
+      line-height: 1.44;
+      color: var(--paper);
       letter-spacing: -0.01em;
-      word-spacing: 0.02em;
-      padding: 4px 0 8px;
+      margin: 0;
     }
-    .tok-chip {
-      --heat: 0;
-      position: relative;
+    .tok-btn {
+      --ul: #362e4c;
       display: inline;
+      padding: 0 0 3px;
+      margin: 0;
+      border: none;
+      border-bottom: 3px solid var(--ul);
+      background: transparent;
+      color: var(--paper);
       font-family: var(--serif);
       font-size: inherit;
-      line-height: 1.4;
-      color: var(--text);
-      background: linear-gradient(
-        to top,
-        rgba(232, 86, 184, calc(var(--heat) * 0.44)) 0%,
-        rgba(167, 139, 250, calc(var(--heat) * 0.22)) 48%,
-        transparent 100%
-      );
-      border: none;
-      border-bottom: 2px solid rgba(167, 139, 250, calc(0.14 + var(--heat) * 0.68));
-      border-radius: 3px 3px 0 0;
-      padding: 2px 1px 1px;
-      margin: 0;
+      line-height: 1.3;
       cursor: pointer;
       vertical-align: baseline;
-      transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
     }
-    .tok-chip.is-spaced {
-      margin-left: 0.26em;
-    }
-    .tok-chip.is-special {
+    .tok-btn.is-spaced { margin-left: 0.25em; }
+    .tok-btn.is-special {
       font-family: var(--mono);
-      font-size: 0.62em;
+      font-size: 0.56em;
       vertical-align: 0.14em;
-      padding: 2px 5px;
-      color: var(--text-2);
-      border: 1px solid var(--line-strong);
-      border-bottom-width: 2px;
-      border-radius: 3px;
+      color: var(--paper-2);
+      padding: 0 2px 2px;
+      margin-left: 0.12em;
+      margin-right: 0.12em;
     }
-    .tok-chip:hover {
+    .tok-btn:hover {
       color: #ffffff;
-      border-bottom-color: var(--magenta);
-      box-shadow: 0 3px 14px rgba(232, 86, 184, 0.22);
     }
-    /* Non-top1 exploration dot — amber reserved for sampled token behavior */
-    .tok-chip.is-off-top1::after {
-      content: "";
-      display: inline-block;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--amber);
-      vertical-align: super;
-      margin-left: 1px;
-      opacity: 0.78;
-    }
-    /* Active selected sampled token — crisp amber highlight */
-    .tok-chip.is-active {
+    /* Amber reserved strictly for the sampled active token */
+    .tok-btn.is-active {
       color: #ffffff;
-      background:
-        linear-gradient(to top, rgba(245, 166, 35, 0.24) 0%, rgba(232, 86, 184, calc(var(--heat) * 0.30)) 55%, rgba(167, 139, 250, 0.10) 100%);
-      border-bottom: 3px solid var(--amber);
-      box-shadow: 0 0 0 1px rgba(245, 166, 35, 0.45), 0 6px 20px rgba(245, 166, 35, 0.16);
-      z-index: 2;
+      border-bottom: 4px solid var(--amber);
     }
-    .tok-br { display: block; height: 0.15em; }
 
-    .hero-caption-row {
+    .stream-meta-row {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px 18px;
-      margin-top: 10px;
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--muted);
+      gap: 10px 20px;
       flex-wrap: wrap;
     }
-    .amber-key {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--text-2);
-    }
-    .amber-dot-swatch {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--amber);
-      display: inline-block;
-    }
-
-    /* Stepper bar */
-    .stepper-bar {
+    .stepper {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding-top: 16px;
-      margin-top: 14px;
-      border-top: 1px solid var(--line);
+      gap: 14px;
       flex-wrap: wrap;
     }
-    .stepper-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .step-readout {
+    .step-counter {
       font-family: var(--mono);
-      font-size: 0.8rem;
+      font-size: 0.85rem;
+      color: var(--paper);
       font-variant-numeric: tabular-nums;
-      color: var(--text);
-      padding: 0 8px;
-      min-width: 112px;
-      text-align: center;
+      min-width: 96px;
     }
-    .kbd-hint {
-      font-family: var(--mono);
-      font-size: 0.71rem;
+    .heat-key {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .heat-bar-key {
+      display: inline-block;
+      width: 64px;
+      height: 3px;
+      background: linear-gradient(90deg, #322949 0%, var(--violet) 50%, var(--magenta) 100%);
+      vertical-align: middle;
+    }
+    .amber-line-key {
+      display: inline-block;
+      width: 14px;
+      height: 3px;
+      background: var(--amber);
+      vertical-align: middle;
+      margin-right: 5px;
+    }
+    .kbd-note {
+      margin-top: 8px;
+      font-family: var(--sans);
+      font-size: 0.78rem;
       color: var(--muted);
     }
-    kbd {
-      display: inline-block;
-      padding: 1px 5px;
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      border: 1px solid var(--line-strong);
-      border-radius: 3px;
-      background: var(--surface-inset);
-      color: var(--text-2);
-    }
 
-    /* ---------- 03: Spectrum & Entropy Grid ---------- */
-    .inspect-grid {
-      display: grid;
-      grid-template-columns: minmax(340px, 0.94fr) minmax(0, 1.36fr);
-      gap: 18px;
-      align-items: stretch;
+    /* Right column: Open Probability Spectrum (horizontal bars, no box) */
+    .spectrum-col {
+      min-width: 0;
+      padding-left: 28px;
+      border-left: 1px solid var(--rule);
     }
     @media (max-width: 980px) {
-      .inspect-grid { grid-template-columns: 1fr; }
+      .spectrum-col {
+        padding-left: 0;
+        padding-top: 22px;
+        border-left: none;
+        border-top: 1px solid var(--rule);
+      }
     }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
+    .spectrum-heading {
+      font-family: var(--serif);
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: var(--paper);
+      margin: 0 0 10px;
+      line-height: 1.25;
     }
-    @media (max-width: 640px) {
-      .card { padding: 15px 14px; }
-    }
-    .card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px 12px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-    .card-eyebrow {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 7px;
-      font-family: var(--mono);
-      font-size: 0.66rem;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      border-radius: 3px;
-      border: 1px solid var(--line-strong);
-      color: var(--text-2);
-      white-space: nowrap;
-    }
-    .badge-amber {
-      border-color: rgba(245, 166, 35, 0.55);
-      background: var(--amber-soft);
-      color: #ffd07a;
-    }
-    .badge-violet {
-      border-color: rgba(167, 139, 250, 0.5);
-      background: rgba(167, 139, 250, 0.12);
-      color: #dfd4ff;
-    }
-
-    /* Sampled vs Top-1 Telemetry Pair */
-    .telemetry-grid {
+    .pair-lines {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
+      gap: 10px 18px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--rule);
     }
     @media (max-width: 440px) {
-      .telemetry-grid { grid-template-columns: 1fr; }
+      .pair-lines { grid-template-columns: 1fr; }
     }
-    .stat-tile {
-      background: var(--surface-inset);
-      border: 1px solid var(--line);
-      border-left: 3px solid var(--line-strong);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
+    .pair-item {
+      padding-left: 10px;
+      border-left: 2px solid var(--rule-strong);
       min-width: 0;
     }
-    .stat-tile.is-sampled { border-left-color: var(--amber); }
-    .stat-tile.is-top1 { border-left-color: var(--violet); }
-    .stat-tile.is-entropy { border-left-color: var(--magenta); }
-    .stat-lbl {
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
+    .pair-item.is-sampled { border-left-color: var(--amber); }
+    .pair-item.is-top1 { border-left-color: var(--violet); }
+    .pair-lbl {
+      font-family: var(--sans);
+      font-size: 0.78rem;
       color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
     }
-    .stat-main {
+    .pair-val {
       font-family: var(--mono);
-      font-size: 1.08rem;
-      font-weight: 600;
-      color: var(--text);
-      margin-top: 4px;
+      font-size: 1.05rem;
+      color: var(--paper);
+      margin-top: 2px;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .stat-tile.is-sampled .stat-main { color: #ffd07a; }
-    .stat-tile.is-top1 .stat-main { color: #ddd1ff; }
-    .stat-tile.is-entropy .stat-main { color: #f6a6de; }
-    .stat-sub {
+    .pair-item.is-sampled .pair-val { color: var(--amber); }
+    .pair-sub {
       font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text-2);
-      margin-top: 2px;
+      font-size: 0.8rem;
+      color: var(--paper-2);
       font-variant-numeric: tabular-nums;
     }
-
-    .divergence-note {
-      padding: 9px 12px;
-      margin-bottom: 14px;
-      border-radius: var(--radius-sm);
-      border: 1px solid rgba(245, 166, 35, 0.32);
-      background: rgba(245, 166, 35, 0.06);
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      color: #f7deb1;
+    .divergence-line {
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      color: var(--paper-2);
+      margin: 0 0 14px;
       line-height: 1.45;
     }
-    .divergence-note.is-match {
-      border-color: var(--line);
-      background: rgba(167, 139, 250, 0.045);
-      color: var(--text-2);
-    }
+    .divergence-line strong { color: var(--amber); font-weight: 600; }
 
-    /* Horizontal Probability Spectrum Bars */
-    .bench-slot-note {
-      display: block;
-      margin-top: 5px;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      color: var(--muted);
-    }
-    .spectrum-header {
-      display: grid;
-      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
-      gap: 10px;
-      padding: 0 0 6px;
-      border-bottom: 1px solid var(--line);
-      font-family: var(--mono);
-      font-size: 0.64rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    @media (max-width: 480px) {
-      .ledger-hdr, .step-btn {
-        grid-template-columns: 28px 1fr 48px 54px 38px;
-        gap: 6px;
-        padding-left: 10px;
-        padding-right: 10px;
-      }
-      .step-btn { font-size: 0.72rem; }
-    }
-    .spectrum-list {
+    .spec-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding-top: 10px;
+      gap: 9px;
     }
     .spec-row {
       display: grid;
-      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
+      grid-template-columns: 28px minmax(92px, 134px) minmax(0, 1fr) 54px;
       gap: 10px;
       align-items: center;
       font-family: var(--mono);
-      font-size: 0.78rem;
+      font-size: 0.82rem;
       font-variant-numeric: tabular-nums;
-      padding: 4px 6px 4px 4px;
-      border-radius: var(--radius-sm);
+      padding: 2px 0 2px 6px;
       border-left: 2px solid transparent;
     }
-    .spec-row.is-sampled {
-      border-left-color: var(--amber);
-      background: rgba(245, 166, 35, 0.07);
-    }
+    .spec-row.is-sampled { border-left-color: var(--amber); }
     .spec-row.is-tail {
-      border-top: 1px dashed var(--line-strong);
-      padding-top: 10px;
-      margin-top: 2px;
-      border-radius: 0;
+      margin-top: 4px;
+      padding-top: 9px;
+      border-top: 1px solid var(--rule);
     }
     .spec-row.is-outside {
+      grid-template-columns: 28px minmax(0, 1fr) 64px;
       border-left-color: var(--amber);
-      background: rgba(245, 166, 35, 0.08);
-      grid-template-columns: 32px 1fr 56px;
+      padding-top: 6px;
+      color: var(--amber);
     }
-    .spec-rank {
-      font-size: 0.72rem;
-      color: var(--muted);
-    }
-    .spec-row.is-sampled .spec-rank { color: var(--amber); font-weight: 700; }
+    .spec-rank { color: var(--muted); font-size: 0.78rem; }
+    .spec-row.is-sampled .spec-rank { color: var(--amber); font-weight: 600; }
     .spec-tok {
-      color: var(--text);
+      color: var(--paper);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      display: flex;
-      align-items: center;
-      gap: 6px;
     }
-    .spec-tok-label {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .spec-sampled-tag {
-      font-size: 0.58rem;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 1px 4px;
-      border-radius: 2px;
-      background: var(--amber-soft);
-      border: 1px solid rgba(245, 166, 35, 0.55);
-      color: #ffd07a;
-      flex-shrink: 0;
+    .spec-sampled-word {
+      font-family: var(--sans);
+      font-size: 0.75rem;
+      color: var(--amber);
+      margin-left: 6px;
     }
     .spec-track {
+      height: 10px;
+      background: var(--ink-subtle);
       position: relative;
-      height: 14px;
-      background: var(--surface-inset);
-      border: 1px solid var(--line);
-      border-radius: 2px;
-      overflow: hidden;
-      background-image: linear-gradient(
-        90deg,
-        transparent calc(25% - 1px), rgba(255,255,255,0.045) 25%, transparent calc(25% + 1px),
-        transparent calc(50% - 1px), rgba(255,255,255,0.065) 50%, transparent calc(50% + 1px),
-        transparent calc(75% - 1px), rgba(255,255,255,0.045) 75%, transparent calc(75% + 1px)
-      );
     }
     .spec-fill {
       height: 100%;
-      background: linear-gradient(90deg, var(--violet-dim) 0%, var(--violet) 68%, #c4b5fd 100%);
-      transition: width 180ms ease;
+      background: var(--violet);
     }
     .spec-row.is-sampled .spec-fill {
-      box-shadow: inset -2px 0 0 var(--amber);
+      background: var(--magenta);
+      border-right: 2px solid var(--amber);
     }
     .spec-row.is-tail .spec-fill {
-      background: repeating-linear-gradient(
-        -45deg,
-        rgba(147, 138, 168, 0.30),
-        rgba(147, 138, 168, 0.30) 4px,
-        rgba(147, 138, 168, 0.14) 4px,
-        rgba(147, 138, 168, 0.14) 8px
-      );
+      background: #4e4566;
     }
     .spec-pct {
       text-align: right;
-      color: var(--text);
-      font-size: 0.76rem;
+      color: var(--paper);
     }
-    .spectrum-axis-row {
+    .spec-axis {
       display: grid;
-      grid-template-columns: 32px minmax(96px, 154px) 1fr 56px;
+      grid-template-columns: 28px minmax(92px, 134px) minmax(0, 1fr) 54px;
       gap: 10px;
       margin-top: 6px;
       font-family: var(--mono);
-      font-size: 0.62rem;
+      font-size: 0.75rem;
       color: var(--muted);
     }
-    .spectrum-axis-ticks {
+    .spec-axis-ticks {
       display: flex;
       justify-content: space-between;
     }
-    .sum-check {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--line);
-      font-family: var(--mono);
-      font-size: 0.7rem;
+    @media (max-width: 480px) {
+      .spec-row, .spec-axis {
+        grid-template-columns: 24px 86px minmax(0, 1fr) 48px;
+        gap: 8px;
+      }
+      .spec-axis-ticks span:nth-child(2),
+      .spec-axis-ticks span:nth-child(4) { display: none; }
+    }
+    .spec-footnote {
+      margin: 10px 0 0;
+      font-family: var(--sans);
+      font-size: 0.8rem;
       color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
       font-variant-numeric: tabular-nums;
     }
+    .spec-footnote .mono { font-family: var(--mono); color: var(--paper-2); }
 
-    /* Right Card: Chart + Step Ledger */
+    /* ---------- Full-Width Entropy Chart Band ---------- */
+    .chart-band {
+      padding: 26px 0 28px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .band-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px 24px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .band-title {
+      font-family: var(--serif);
+      font-size: 1.35rem;
+      font-weight: 500;
+      color: var(--paper);
+      margin: 0;
+    }
     .chart-legend {
       display: flex;
+      align-items: center;
+      gap: 8px 20px;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 18px;
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text-2);
-      margin-bottom: 10px;
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      color: var(--paper-2);
     }
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-    }
-    .sw-area {
-      width: 14px;
-      height: 10px;
+    .leg-item { display: inline-flex; align-items: center; gap: 7px; }
+    .sw-ent {
+      width: 14px; height: 10px;
+      background: rgba(221, 76, 169, 0.28);
       border-top: 2px solid var(--magenta);
-      background: linear-gradient(180deg, rgba(232, 86, 184, 0.42), rgba(167, 139, 250, 0.06));
       display: inline-block;
     }
-    .sw-line {
-      width: 14px;
-      height: 2px;
+    .sw-top1 {
+      width: 14px; height: 2px;
       background: var(--violet);
       display: inline-block;
     }
-    .sw-ring {
-      width: 9px;
-      height: 9px;
+    .sw-samp {
+      width: 10px; height: 10px;
       border-radius: 50%;
       border: 2px solid var(--amber);
       display: inline-block;
     }
     .chart-wrap {
       width: 100%;
-      height: 252px;
-      background: var(--surface-inset);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      overflow: hidden;
+      height: 270px;
       cursor: crosshair;
-      position: relative;
     }
-    #entropy-svg {
-      display: block;
-      width: 100%;
-      height: 100%;
+    @media (max-width: 640px) {
+      .chart-wrap { height: 230px; }
     }
-    .chart-note {
-      font-family: var(--mono);
-      font-size: 0.69rem;
+    #entropy-svg { display: block; width: 100%; height: 100%; }
+    .chart-caption {
+      margin-top: 8px;
+      font-family: var(--sans);
+      font-size: 0.8rem;
       color: var(--muted);
-      margin-top: 7px;
       display: flex;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px 20px;
       flex-wrap: wrap;
     }
+    .chart-caption .mono { font-family: var(--mono); color: var(--paper-2); }
 
-    /* Compact Accessible Step Ledger */
-    .ledger-wrap {
-      margin-top: 16px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-      background: var(--surface-inset);
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 210px;
-      max-height: 280px;
+    /* ---------- Open Editorial Lower Bands ---------- */
+    .lower-band {
+      padding: 28px 0;
+      border-bottom: 1px solid var(--rule);
     }
+    .lower-band:last-of-type { border-bottom: none; }
+    .band-sub {
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+
+    /* Decode step ledger — proper listitem wrapping button */
     .ledger-hdr {
       display: grid;
-      grid-template-columns: 36px 1fr 64px 66px 56px;
-      gap: 8px;
-      padding: 7px 12px;
-      background: rgba(255, 255, 255, 0.02);
-      border-bottom: 1px solid var(--line);
-      font-family: var(--mono);
-      font-size: 0.64rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      grid-template-columns: 54px minmax(0, 1fr) 110px 100px 76px;
+      gap: 12px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--rule-strong);
+      font-family: var(--sans);
+      font-size: 0.8rem;
       color: var(--muted);
     }
-    @media (max-width: 480px) {
-      .ledger-hdr, .step-btn {
-        grid-template-columns: 28px 1fr 48px 54px 38px;
-        gap: 6px;
-        padding-left: 10px;
-        padding-right: 10px;
-      }
-      .step-btn { font-size: 0.72rem; }
-    }
-    .ledger-list {
+    .ledger-scroll {
+      max-height: 290px;
       overflow-y: auto;
-      flex: 1;
+    }
+    .step-item {
+      border-bottom: 1px solid rgba(42, 36, 57, 0.7);
     }
     .step-btn {
       width: 100%;
       display: grid;
-      grid-template-columns: 36px 1fr 64px 66px 56px;
-      gap: 8px;
+      grid-template-columns: 54px minmax(0, 1fr) 110px 100px 76px;
+      gap: 12px;
       align-items: center;
-      padding: 7px 12px;
-      min-height: 36px;
+      padding: 8px 10px;
+      min-height: 38px;
       background: transparent;
       border: none;
-      border-bottom: 1px solid rgba(37, 31, 54, 0.55);
       border-left: 3px solid transparent;
-      color: var(--text);
+      color: var(--paper);
       font-family: var(--mono);
-      font-size: 0.76rem;
+      font-size: 0.84rem;
       font-variant-numeric: tabular-nums;
       text-align: left;
       cursor: pointer;
     }
-    .step-btn:hover { background: rgba(167, 139, 250, 0.07); }
+    .step-btn:hover { background: var(--ink-subtle); }
     .step-btn.is-active {
-      background: rgba(245, 166, 35, 0.09);
+      background: var(--ink-active);
       border-left-color: var(--amber);
     }
-    .step-col-idx { color: var(--muted); font-size: 0.72rem; }
-    .step-col-tok { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .step-col-ent { text-align: right; color: #f6a6de; }
-    .step-col-p1 { text-align: right; color: #d3c7ff; }
-    .step-col-rank { text-align: right; color: var(--muted); font-size: 0.72rem; }
-    .step-col-rank.is-off { color: var(--amber); font-weight: 700; }
+    .c-num { text-align: right; }
+    .c-ent { text-align: right; color: var(--magenta); }
+    .c-p1 { text-align: right; color: var(--violet); }
+    .c-rk { text-align: right; color: var(--muted); }
+    .c-rk.is-off { color: var(--amber); }
+    .c-tok { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 540px) {
+      .ledger-hdr, .step-btn {
+        grid-template-columns: 38px minmax(0, 1fr) 68px 66px 50px;
+        gap: 6px;
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 0.78rem;
+      }
+    }
 
-    /* ---------- 04: Throughput & Reconciliation ---------- */
-    .recon-grid {
-      display: grid;
-      grid-template-columns: minmax(290px, 0.85fr) minmax(0, 1.35fr);
-      gap: 18px;
-    }
-    @media (max-width: 980px) {
-      .recon-grid { grid-template-columns: 1fr; }
-    }
-    .kv-table {
+    /* Reconciliation & Memory Tables */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    .data-table {
       width: 100%;
       border-collapse: collapse;
-      font-family: var(--mono);
-      font-size: 0.78rem;
+      font-size: 0.86rem;
       font-variant-numeric: tabular-nums;
+      min-width: 680px;
     }
-    .kv-table th, .kv-table td {
-      padding: 7px 0;
-      border-bottom: 1px solid rgba(37, 31, 54, 0.7);
+    .data-table th, .data-table td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
       vertical-align: top;
     }
-    .kv-table tr:last-child th, .kv-table tr:last-child td { border-bottom: none; }
-    .kv-table th {
-      text-align: left;
-      font-weight: 400;
-      color: var(--muted);
-      padding-right: 14px;
-      white-space: nowrap;
-    }
-    .kv-table td {
-      text-align: right;
-      color: var(--text);
-      word-break: break-word;
-    }
-    .recon-callout {
-      margin-top: 14px;
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--line-strong);
-      background: rgba(167, 139, 250, 0.055);
-      font-size: 0.74rem;
-      color: var(--text-2);
-      line-height: 1.5;
-    }
-    .recon-callout strong { color: var(--text); }
-
-    .table-scroll { width: 100%; overflow-x: auto; }
-    .bench-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      font-variant-numeric: tabular-nums;
-      min-width: 520px;
-    }
-    .bench-table th, .bench-table td {
-      padding: 9px 10px;
-      border-bottom: 1px solid var(--line);
-      text-align: left;
-    }
-    .bench-table th {
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
+    .data-table th {
+      font-family: var(--sans);
+      font-size: 0.8rem;
       font-weight: 500;
+      color: var(--muted);
+      border-bottom-color: var(--rule-strong);
     }
-    .bench-table th.num, .bench-table td.num { text-align: right; }
-    .bench-table tbody tr.is-matched {
-      background: rgba(167, 139, 250, 0.11);
+    .data-table td {
+      font-family: var(--sans);
+      color: var(--paper-2);
+    }
+    .data-table td.num, .data-table th.num {
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+    .data-table tr.is-active-cfg td {
+      background: var(--ink-subtle);
+      color: var(--paper);
+    }
+    .data-table tr.is-active-cfg td:first-child {
       box-shadow: inset 3px 0 0 var(--violet);
     }
-    .bench-table .hl { color: #dfd4ff; font-weight: 600; }
-    @media (max-width: 640px) {
-      .table-scroll { overflow-x: visible; }
-      .bench-table { min-width: 0; }
-      .bench-table thead { display: none; }
-      .bench-table, .bench-table tbody, .bench-table tr, .bench-table td { display: block; width: 100%; }
-      .bench-table tr {
-        padding: 10px 8px;
-        border-bottom: 1px solid var(--line);
-      }
-      .bench-table td {
+    .active-note {
+      color: var(--violet);
+      font-size: 0.78rem;
+      margin-left: 6px;
+    }
+    @media (max-width: 720px) {
+      .table-wrap { overflow-x: visible; }
+      .data-table { min-width: 0; }
+      .data-table thead { display: none; }
+      .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
+      .data-table tr { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+      .data-table td {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
         gap: 12px;
         padding: 3px 0;
         border-bottom: none;
         text-align: right;
       }
-      .bench-table td:first-child {
+      .data-table td:first-child {
         display: block;
         text-align: left;
         font-weight: 600;
-        color: var(--text);
+        color: var(--paper);
         margin-bottom: 4px;
       }
-      .bench-table td::before {
+      .data-table td::before {
         content: attr(data-label);
-        font-size: 0.65rem;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
+        font-family: var(--sans);
+        font-size: 0.78rem;
         color: var(--muted);
         text-align: left;
       }
-      .bench-table td:first-child::before { content: none; }
+      .data-table td:first-child::before { content: none; }
     }
-    .match-chip {
-      display: inline-block;
-      margin-left: 6px;
-      padding: 1px 5px;
-      font-size: 0.6rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      border-radius: 3px;
-      background: rgba(167, 139, 250, 0.16);
-      border: 1px solid rgba(167, 139, 250, 0.5);
-      color: #e6dcff;
+
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px 28px;
+      margin-top: 20px;
     }
-    .ppl-footnote {
-      margin-top: 12px;
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--muted);
+    @media (max-width: 860px) {
+      .notes-grid { grid-template-columns: 1fr; gap: 14px; }
+    }
+    .note-col h3 {
+      font-family: var(--sans);
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--paper);
+      margin: 0 0 6px;
+    }
+    .note-col p {
+      font-family: var(--sans);
+      font-size: 0.84rem;
+      color: var(--paper-2);
+      margin: 0;
       line-height: 1.55;
     }
-    .ppl-footnote strong { color: var(--text-2); }
-
-    /* ---------- 05: CLI / Schema & Footer ---------- */
-    .cli-box {
-      background: var(--surface-inset);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      padding: 12px 14px;
+    .note-col code {
       font-family: var(--mono);
-      font-size: 0.74rem;
-      color: #dcd5ef;
-      overflow-x: auto;
-      white-space: pre-wrap;
-      word-break: break-all;
-      margin: 0 0 12px;
+      font-size: 0.8rem;
+      color: var(--paper);
     }
-    .schema-actions {
+
+    .sub-table-head {
+      font-family: var(--serif);
+      font-size: 1.15rem;
+      font-weight: 500;
+      margin: 26px 0 8px;
+      color: var(--paper);
+    }
+    .prov-inline {
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      color: var(--paper-2);
+      margin: 0 0 16px;
+      line-height: 1.55;
+    }
+    .prov-inline .mono { font-family: var(--mono); font-size: 0.82rem; color: var(--paper); }
+
+    /* CLI / Schema block — wraps cleanly, ZERO horizontal scroll */
+    .cli-pre {
+      margin: 0 0 14px;
+      padding: 14px 16px;
+      background: var(--ink-subtle);
+      border-left: 2px solid var(--rule-strong);
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--paper);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .cli-actions {
       display: flex;
-      gap: 10px;
+      gap: 20px;
       flex-wrap: wrap;
       align-items: center;
     }
-    .site-footer {
-      border-top: 1px solid var(--line);
-      padding: 20px 0 28px;
-      font-family: var(--mono);
-      font-size: 0.74rem;
+
+    /* Footer */
+    .site-foot {
+      border-top: 1px solid var(--rule);
+      padding: 20px 0 32px;
+      font-family: var(--sans);
+      font-size: 0.82rem;
       color: var(--muted);
     }
-    .footer-inner {
+    .foot-row {
       display: flex;
-      align-items: center;
       justify-content: space-between;
+      align-items: baseline;
       gap: 12px 24px;
       flex-wrap: wrap;
     }
 
-    /* ---------- Modal Dialog ---------- */
+    /* Schema dialog — wraps cleanly, ZERO horizontal scroll */
     dialog.schema-dialog {
       width: min(760px, calc(100vw - 24px));
       max-height: calc(100vh - 32px);
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--radius);
+      background: var(--ink);
+      color: var(--paper);
+      border: 1px solid var(--rule-strong);
       padding: 0;
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72);
     }
     dialog.schema-dialog::backdrop {
-      background: rgba(5, 4, 9, 0.78);
-      backdrop-filter: blur(4px);
+      background: rgba(6, 5, 10, 0.82);
     }
     .dialog-head {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 16px 20px;
-      border-bottom: 1px solid var(--line);
+      align-items: baseline;
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--rule);
     }
     .dialog-title {
       font-family: var(--serif);
-      font-size: 1.25rem;
-      margin: 0;
+      font-size: 1.3rem;
       font-weight: 500;
+      margin: 0;
     }
     .dialog-body {
-      padding: 18px 20px;
+      padding: 18px 22px 22px;
       overflow-y: auto;
-      max-height: calc(100vh - 140px);
+      max-height: calc(100vh - 120px);
+    }
+    .dialog-body p, .dialog-body li {
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      color: var(--paper-2);
+      line-height: 1.55;
+    }
+    .dialog-body code {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--paper);
     }
     .dialog-pre {
-      background: var(--surface-inset);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
+      background: var(--ink-subtle);
+      border-left: 2px solid var(--rule-strong);
       padding: 12px 14px;
       font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text-2);
-      overflow: auto;
-      max-height: 290px;
-      margin: 10px 0 14px;
-      white-space: pre;
-    }
-    .dialog-note {
       font-size: 0.78rem;
-      color: var(--text-2);
-      line-height: 1.55;
-      margin: 0 0 12px;
-    }
-    .schema-list {
-      margin: 0 0 12px 18px;
-      padding: 0;
-      font-size: 0.76rem;
-      color: var(--text-2);
-      line-height: 1.6;
-    }
-    .schema-list code {
-      color: #ddd1ff;
-      background: rgba(167, 139, 250, 0.1);
-      padding: 1px 4px;
-      border-radius: 3px;
-    }
-
-    /* Reduce motion */
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+      line-height: 1.5;
+      color: var(--paper);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-height: 300px;
+      overflow-y: auto;
+      margin: 12px 0 0;
     }
   </style>
 </head>
 <body>
   <a href="#main-inspector" class="skip-link">Skip to trace inspector</a>
-
   <div id="drop-banner" class="drop-banner" hidden>Drop a NanoInfer JSON trace file to inspect</div>
 
-  <header class="masthead" role="banner">
-    <div class="container masthead-inner">
-      <div class="brand-group">
+  <header class="site-head" role="banner">
+    <div class="wrap head-row">
+      <div class="brand">
         <a href="#top" class="wordmark" id="top">NanoInfer</a>
-        <span class="mode-pill" id="header-mode-pill" title="This browser inspector reads pre-recorded JSON traces; GPT-2 124M does not execute live in the browser.">
-          <span class="mode-dot" aria-hidden="true"></span>
-          <span>Recorded Trace</span>
-        </span>
-        <span class="masthead-sub" id="header-config-summary">GPT-2 124M · Loading trace…</span>
+        <span class="brand-note" id="header-note">Recorded trace inspector &middot; GPT-2 124M &middot; offline JSON (no live browser inference)</span>
       </div>
-      <nav class="masthead-links" aria-label="Primary links">
-        <a href="https://dhruvkithany.github.io/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; Portfolio</a>
-        <a href="https://dhruvkithany.github.io/nanoinfer.html" class="nav-link" target="_blank" rel="noopener noreferrer">Case Study</a>
-        <a href="https://github.com/DhruvKithany/NanoInfer" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <nav class="head-links" aria-label="Primary links">
+        <a href="https://dhruvkithany.github.io/lab/" class="head-link" target="_blank" rel="noopener noreferrer">The Lab</a>
+        <a href="https://dhruvkithany.github.io/nanoinfer.html" class="head-link" target="_blank" rel="noopener noreferrer">Case study</a>
+        <a href="https://github.com/DhruvKithany/NanoInfer" class="head-link" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
     </div>
   </header>
 
-  <main id="main-inspector" class="container">
-    <!-- 01: Prompt & Sampling Lab Bench -->
-    <section class="signal-section" aria-labelledby="sec-bench-title">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="sec-num">01</span>
-          <h1 class="sec-title" id="sec-bench-title">Prompt &amp; Sampling Lab Bench</h1>
+  <section class="controls-band" aria-label="Trace selection controls">
+    <div class="wrap">
+      <div class="controls-row">
+        <div class="select-group">
+          <div class="ctrl">
+            <label for="sel-prompt">Prompt</label>
+            <select id="sel-prompt" aria-describedby="bench-status"></select>
+          </div>
+          <div class="ctrl">
+            <label for="sel-config">Kernel and precision</label>
+            <select id="sel-config" aria-describedby="bench-status"></select>
+          </div>
+          <div class="ctrl">
+            <label for="sel-temp">Temperature</label>
+            <select id="sel-temp" aria-describedby="bench-status"></select>
+          </div>
         </div>
-        <span class="sec-meta" id="bench-library-meta">Recorded library: loading…</span>
+        <div class="action-group">
+          <input type="file" id="file-input" class="file-input-hidden" accept=".json,application/json" aria-label="Upload custom NanoInfer JSON trace">
+          <button type="button" class="plain-btn" id="btn-load-file">Load trace</button>
+          <button type="button" class="plain-btn" id="btn-load-sample">Sample trace</button>
+          <button type="button" class="plain-btn" id="btn-open-schema">Schema</button>
+        </div>
       </div>
+      <div class="status-line">
+        <span id="bench-status" role="status" aria-live="polite">Loading recorded baseline trace…</span>
+        <span id="sampling-summary">Recorded offline &middot; GPT-2 small (124M) &middot; top-k=40, top-p=0.95, min-p=0.05</span>
+      </div>
+    </div>
+  </section>
 
-      <div class="bench-card">
-        <div class="honesty-strip">
-          <span><strong>Offline recorded-trace inspector</strong> — GPT-2 124M (474.7 MB FP32 / 232.0 MB INT8) runs in the native C++20 engine, not in the browser.</span>
-          <span>Controls select real pre-recorded runs; no live inference or simulated streaming.</span>
-        </div>
+  <main id="main-inspector">
+    <!-- Hero: Token Stream (~40% viewport) + Probability Spectrum right -->
+    <section class="hero-band" aria-label="Recorded token stream and step distribution">
+      <div class="wrap hero-grid">
+        <div class="stream-col">
+          <p class="prompt-lead" id="prompt-lead">Prompt: <strong id="prompt-text">Loading…</strong></p>
+          <div class="tok-stream" id="tok-stream" role="group" aria-label="Decoded tokens. Click any token to inspect its step distribution."></div>
 
-        <div class="bench-grid">
-          <div class="bench-slot">
-            <label class="bench-label" for="sel-prompt">Prompt (recorded)</label>
-            <select id="sel-prompt" class="bench-select" aria-describedby="bench-status"></select>
-          </div>
-
-          <div class="bench-slot">
-            <label class="bench-label" for="sel-config">Kernel &amp; Quant / KV</label>
-            <select id="sel-config" class="bench-select" aria-describedby="bench-status"></select>
-          </div>
-
-          <div class="bench-slot">
-            <label class="bench-label" for="sel-temp">Sampling Temperature</label>
-            <select id="sel-temp" class="bench-select" aria-describedby="bench-status"></select>
-            <span class="bench-slot-note">Recorded runs use top-k=40 · top-p=0.95 · min-p=0.05</span>
-          </div>
-
-          <div class="bench-slot">
-            <span class="bench-label">Model Checkpoint</span>
-            <div class="bench-static">
-              <span>GPT-2 small (124M)</span>
-              <small>12L × 12H · d=768 · V=50,257 BPE</small>
+          <div class="stream-meta-row">
+            <div class="stepper" role="group" aria-label="Step controls">
+              <button type="button" class="plain-btn" id="btn-first">First</button>
+              <button type="button" class="plain-btn" id="btn-prev">Prev</button>
+              <span class="step-counter" id="step-readout" aria-live="polite">Step — / —</span>
+              <button type="button" class="plain-btn" id="btn-next">Next</button>
+              <button type="button" class="plain-btn" id="btn-peak">Peak entropy</button>
+            </div>
+            <div class="heat-key" aria-label="Underline color key">
+              <span>Entropy 0</span>
+              <span class="heat-bar-key" aria-hidden="true"></span>
+              <span id="heat-max-label">8 bits</span>
+              <span><span class="amber-line-key" aria-hidden="true"></span>Selected sampled step</span>
             </div>
           </div>
+          <p class="kbd-note" id="stream-summary">Arrow keys step &middot; Home / End jump &middot; E jumps to peak entropy.</p>
         </div>
 
-        <div class="bench-footer">
-          <div class="bench-actions">
-            <input type="file" id="file-input" class="file-input-hidden" accept=".json,application/json" aria-label="Load custom NanoInfer JSON trace file">
-            <button type="button" class="btn btn-primary" id="btn-load-file">Load trace.json</button>
-            <button type="button" class="btn" id="btn-load-sample">Sample trace</button>
-            <button type="button" class="btn" id="btn-open-schema">Schema &amp; CLI</button>
+        <aside class="spectrum-col" aria-label="Selected step probability spectrum">
+          <h2 class="spectrum-heading" id="spectrum-heading">Step — distribution</h2>
+
+          <div class="pair-lines">
+            <div class="pair-item is-sampled">
+              <div class="pair-lbl">Sampled token</div>
+              <div class="pair-val" id="m-sampled-tok">—</div>
+              <div class="pair-sub" id="m-sampled-sub">Sampled p: —</div>
+            </div>
+            <div class="pair-item is-top1">
+              <div class="pair-lbl">Top-1 candidate</div>
+              <div class="pair-val" id="m-top1-tok">—</div>
+              <div class="pair-sub" id="m-top1-sub">Top-1 p: —</div>
+            </div>
           </div>
-          <div class="bench-status" id="bench-status" role="status" aria-live="polite">
-            Loading recorded baseline trace…
+
+          <p class="divergence-line" id="divergence-note">—</p>
+
+          <div class="spec-list" id="spectrum-bars" role="list" aria-label="Top-5 candidate probabilities and tail mass"></div>
+          <div class="spec-axis" aria-hidden="true">
+            <span></span><span></span>
+            <div class="spec-axis-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+            <span></span>
           </div>
-        </div>
+          <p class="spec-footnote" id="sum-check">—</p>
+        </aside>
       </div>
     </section>
 
-    <!-- 02: Token Stream Hero -->
-    <section class="signal-section" aria-labelledby="sec-stream-title">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="sec-num">02</span>
-          <h2 class="sec-title" id="sec-stream-title">Token Stream</h2>
-        </div>
-        <span class="sec-meta" id="stream-meta">—</span>
-      </div>
-
-      <div class="hero-surface">
-        <div class="hero-prompt-row">
-          <div class="prompt-display">
-            <div class="prompt-eyebrow" id="prompt-eyebrow">Prompt</div>
-            <p class="prompt-text" id="prompt-text">Loading…</p>
-          </div>
-          <div class="heat-legend" aria-label="Entropy heat underlay scale">
-            <span>H = 0b</span>
-            <span class="heat-swatch" aria-hidden="true"></span>
-            <span id="heat-max-label">8b+</span>
-          </div>
-        </div>
-
-        <div class="tok-stream" id="tok-stream" role="group" aria-label="Generated tokens. Select any token to inspect its logit distribution."></div>
-
-        <div class="hero-caption-row">
-          <span class="amber-key"><span class="amber-dot-swatch" aria-hidden="true"></span>Amber marks the sampled token (underline = active step, dot = sampled rank &gt; 1).</span>
-          <span id="stream-summary">—</span>
-        </div>
-
-        <div class="stepper-bar">
-          <div class="stepper-controls" role="group" aria-label="Step navigation controls">
-            <button type="button" class="btn" id="btn-first" title="Jump to step 1 (Home)">&#9198; First</button>
-            <button type="button" class="btn" id="btn-prev" title="Previous step (Left Arrow)">&larr; Prev</button>
-            <span class="step-readout" id="step-readout" aria-live="polite">Step — / —</span>
-            <button type="button" class="btn" id="btn-next" title="Next step (Right Arrow)">Next &rarr;</button>
-            <button type="button" class="btn btn-magenta" id="btn-peak" title="Jump to peak entropy step (E)">Peak entropy</button>
-          </div>
-          <span class="kbd-hint"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> step &middot; <kbd>Home</kbd> <kbd>End</kbd> &middot; <kbd>E</kbd> peak</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 03: Probability Spectrum & Dual-Axis Entropy Signal -->
-    <section class="signal-section" aria-labelledby="sec-spectrum-title">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="sec-num">03</span>
-          <h2 class="sec-title" id="sec-spectrum-title">Probability Spectrum &amp; Entropy Signal</h2>
-        </div>
-        <span class="sec-meta" id="spectrum-sec-meta">—</span>
-      </div>
-
-      <div class="inspect-grid">
-        <!-- Left: Step Telemetry + Horizontal Spectrum Bars -->
-        <article class="card" aria-label="Selected step probability breakdown">
-          <div class="card-head">
-            <span class="card-eyebrow" id="sel-step-eyebrow">Step —</span>
-            <span class="badge badge-violet" id="sampling-mode-badge">Softmax(z / T)</span>
-          </div>
-
-          <div class="telemetry-grid">
-            <div class="stat-tile is-sampled">
-              <div class="stat-lbl">
-                <span>Sampled token</span>
-                <span class="badge badge-amber" id="m-sampled-rank">Rank —</span>
-              </div>
-              <div class="stat-main" id="m-sampled-tok">—</div>
-              <div class="stat-sub">Sampled p: <strong id="m-sampled-p">—</strong></div>
-            </div>
-
-            <div class="stat-tile is-top1">
-              <div class="stat-lbl">
-                <span>Top-1 candidate</span>
-                <span class="badge badge-violet">Rank #1</span>
-              </div>
-              <div class="stat-main" id="m-top1-tok">—</div>
-              <div class="stat-sub">Top-1 p: <strong id="m-top1-p">—</strong></div>
-            </div>
-
-            <div class="stat-tile is-entropy">
-              <div class="stat-lbl"><span>Shannon entropy H</span></div>
-              <div class="stat-main" id="m-ent">—</div>
-              <div class="stat-sub" id="m-ent-sub">—</div>
-            </div>
-
-            <div class="stat-tile">
-              <div class="stat-lbl"><span>Tail mass (&gt;Top-5)</span></div>
-              <div class="stat-main" id="m-tail">—</div>
-              <div class="stat-sub" id="m-tail-sub">—</div>
-            </div>
-          </div>
-
-          <div class="divergence-note is-match" id="divergence-note">—</div>
-
-          <div class="spectrum-header" aria-hidden="true">
-            <span>Rank</span>
-            <span>Token</span>
-            <span>Probability spectrum</span>
-            <span style="text-align:right">p (%)</span>
-          </div>
-          <div class="spectrum-list" id="spectrum-bars" role="list" aria-label="Top-5 candidate probabilities and remaining tail mass"></div>
-          <div class="spectrum-axis-row" aria-hidden="true">
-            <span></span>
-            <span></span>
-            <div class="spectrum-axis-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
-            <span></span>
-          </div>
-          <div class="sum-check" id="sum-check">—</div>
-        </article>
-
-        <!-- Right: Dual-Axis Entropy Chart + Compact Step Ledger -->
-        <article class="card" aria-label="Entropy and Top-1 probability chart and step list">
-          <div class="card-head">
-            <span class="card-eyebrow">Entropy &amp; Top-1 Confidence Across Steps</span>
-            <span class="sec-meta" id="chart-cursor-label">—</span>
-          </div>
-
+    <!-- Full-Width Entropy & Top-1 Chart -->
+    <section class="chart-band" aria-labelledby="chart-title">
+      <div class="wrap">
+        <div class="band-head">
+          <h2 class="band-title" id="chart-title">Entropy and Top-1 confidence</h2>
           <div class="chart-legend" aria-label="Chart series legend">
-            <span class="legend-item"><span class="sw-area" aria-hidden="true"></span>Entropy H (bits) — left axis</span>
-            <span class="legend-item"><span class="sw-line" aria-hidden="true"></span>Top-1 p (%) — right axis</span>
-            <span class="legend-item"><span class="sw-ring" aria-hidden="true"></span>Sampled p (%) — active step</span>
+            <span class="leg-item"><span class="sw-ent" aria-hidden="true"></span>Entropy H (bits), left axis</span>
+            <span class="leg-item"><span class="sw-top1" aria-hidden="true"></span>Top-1 probability (%), right axis</span>
+            <span class="leg-item"><span class="sw-samp" aria-hidden="true"></span>Sampled p (%), active step</span>
           </div>
+        </div>
 
-          <div class="chart-wrap" id="chart-wrap">
-            <svg id="entropy-svg" role="img" aria-label="Dual-axis chart plotting Shannon entropy in bits on the left axis and Top-1 candidate probability in percent on the right axis"></svg>
-          </div>
-          <div class="chart-note">
-            <span>Click chart to jump to a step; use step buttons or arrow keys for keyboard control.</span>
-            <span id="chart-summary">—</span>
-          </div>
+        <div class="chart-wrap" id="chart-wrap">
+          <svg id="entropy-svg" role="img" aria-label="Dual-axis chart plotting Shannon entropy in bits on the left axis and Top-1 probability in percent on the right axis across decode steps"></svg>
+        </div>
 
-          <div class="ledger-wrap" aria-label="Decode steps table">
-            <div class="ledger-hdr" aria-hidden="true">
-              <span>#</span>
-              <span>Sampled</span>
-              <span style="text-align:right">H (bits)</span>
-              <span style="text-align:right">Top-1 p</span>
-              <span style="text-align:right">Rank</span>
-            </div>
-            <div class="ledger-list" id="step-list" role="list"></div>
-          </div>
-        </article>
+        <div class="chart-caption">
+          <span id="chart-cursor-label">Click the chart or use arrow keys to inspect a step.</span>
+          <span class="mono" id="chart-summary">—</span>
+        </div>
       </div>
     </section>
 
-    <!-- 04: Throughput & Benchmark Reconciliation -->
-    <section class="signal-section" aria-labelledby="sec-bench-recon-title">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="sec-num">04</span>
-          <h2 class="sec-title" id="sec-bench-recon-title">Throughput &amp; Hardware Reconciliation</h2>
+    <!-- Decode steps list -->
+    <section class="lower-band" aria-labelledby="steps-title">
+      <div class="wrap">
+        <h2 class="band-title" id="steps-title">Decode steps</h2>
+        <p class="band-sub">Every recorded step with Shannon entropy, Top-1 candidate probability, and sampled rank. Amber marks steps where sampling chose a token below rank 1.</p>
+        <div class="ledger-hdr" aria-hidden="true">
+          <span>Step</span>
+          <span>Sampled token</span>
+          <span class="c-num">Entropy (b)</span>
+          <span class="c-num">Top-1 p</span>
+          <span class="c-num">Rank</span>
         </div>
-        <span class="sec-meta">Intel Core i9-12900H · 14C/20T · 15.7 GB RAM</span>
+        <div class="ledger-scroll" id="step-list" role="list" aria-label="Recorded decode steps"></div>
       </div>
+    </section>
 
-      <div class="recon-grid">
-        <article class="card">
-          <div class="card-head">
-            <span class="card-eyebrow">Active Trace Provenance</span>
-            <span class="badge" id="prov-schema-badge">—</span>
-          </div>
-          <table class="kv-table">
-            <tbody id="prov-table-body"></tbody>
+    <!-- Throughput & Hardware Reconciliation -->
+    <section class="lower-band" aria-labelledby="recon-title">
+      <div class="wrap">
+        <h2 class="band-title" id="recon-title">Throughput and benchmark reconciliation</h2>
+        <p class="prov-inline" id="prov-summary">Loading provenance…</p>
+
+        <div class="table-wrap">
+          <table class="data-table" aria-label="Active trace throughput compared with bench_opts.py reference">
+            <thead>
+              <tr>
+                <th>Configuration</th>
+                <th class="num">Ref prefill (24 tok)</th>
+                <th class="num">Trace prefill</th>
+                <th class="num">Ref decode (24 tok)</th>
+                <th class="num">Trace decode</th>
+                <th class="num">Ref Peak RSS</th>
+                <th class="num">Trace Peak RSS</th>
+                <th>Recorded trace</th>
+              </tr>
+            </thead>
+            <tbody id="recon-body"></tbody>
           </table>
-          <div class="recon-callout" id="recon-callout">—</div>
-        </article>
+        </div>
 
-        <article class="card">
-          <div class="card-head">
-            <span class="card-eyebrow">Lab Reference Benchmarks (bench_opts.py)</span>
-            <span class="sec-meta">24-tok prefill + 24-tok greedy</span>
+        <div class="notes-grid">
+          <div class="note-col">
+            <h3>Why prefill runs 1.7–3.1&times; faster than reference</h3>
+            <p>Trace prompts are shorter (6–16 tokens vs 24 in <code>bench_opts.py</code>), and <code>prefill()</code> computes <code>lm_head</code> only on the final token. Reference OpenMP FP32 (<code>31.73</code>) also dipped below single-threaded AVX2 (<code>40.20</code>), consistent with hybrid P/E-core scheduling on Core i9-12900H.</p>
           </div>
-          <div class="table-scroll">
-            <table class="bench-table">
-              <thead>
-                <tr>
-                  <th>Configuration</th>
-                  <th class="num">Prefill (tok/s)</th>
-                  <th class="num">Decode (tok/s)</th>
-                  <th class="num">vs Scalar</th>
-                  <th class="num">Peak RSS</th>
-                </tr>
-              </thead>
-              <tbody id="ref-bench-body"></tbody>
-            </table>
+          <div class="note-col">
+            <h3>Why decode varies &minus;33% to +25%</h3>
+            <p>Each recorded trace is a single <code>steady_clock</code> pass under desktop load with <code>T&gt;0</code> sampling (top-k/top-p/min-p) rather than a greedy benchmark pass. Legacy <code>trace.json</code> (<code>31.89 / 17.09 tok/s</code>) lacks kernel, quant, and machine flags, so it is not directly comparable to the INT8 headline.</p>
           </div>
-          <p class="ppl-footnote">
-            <strong>Quantization &amp; PPL honesty (README.md):</strong>
-            Weights <code>474.70 MB</code> FP32 &rarr; <code>232.02 MB</code> INT8 per-channel;
-            KV-cache <code>73,728 B/tok</code> FP32 &rarr; <code>19,584 B/tok</code> KV-INT8.
-            WikiText-2 sample perplexity (15 next-token predictions):
-            FP32 <code>106.482</code>, INT8 weights <code>156.781</code> (+50.299),
-            INT8 + KV-INT8 <code>147.019</code> (+40.538) due to activation outliers under per-tensor scaling.
-          </p>
-        </article>
+          <div class="note-col">
+            <h3>Why FP32 trace RSS is 562 MB vs 679 MB</h3>
+            <p>In <code>src/main.cpp</code> line 76, <code>model.load()</code> passes <code>prepare_int8 = (use_int8 || bench_mode || mem_report)</code>. <code>--bench</code> always allocates and quantizes INT8 weight buffers (+~118 MB) even on FP32 rows, while FP32 trace runs skip them. INT8 traces match the reference within 0.4 MB.</p>
+          </div>
+        </div>
+
+        <h3 class="sub-table-head">Memory footprint, perplexity, and FP32 HuggingFace parity</h3>
+        <div class="table-wrap">
+          <table class="data-table" aria-label="Model weight footprint, KV cache, perplexity, and FP32 parity">
+            <thead>
+              <tr>
+                <th>Precision mode</th>
+                <th class="num">Model weights</th>
+                <th class="num">KV-cache / token</th>
+                <th class="num">WikiText-2 PPL (N=15)</th>
+                <th>HuggingFace parity (20-tok greedy)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="Precision mode">FP32 baseline</td>
+                <td class="num" data-label="Model weights">474.70 MB</td>
+                <td class="num" data-label="KV-cache / token">73,728 B</td>
+                <td class="num" data-label="WikiText-2 PPL">106.482</td>
+                <td data-label="HF parity">Verified FP32: 5.80e-4 prose, 5.42e-4 hist, 5.26e-4 Python (3/3 exact)</td>
+              </tr>
+              <tr>
+                <td data-label="Precision mode">INT8 per-channel weights</td>
+                <td class="num" data-label="Model weights">232.02 MB</td>
+                <td class="num" data-label="KV-cache / token">73,728 B</td>
+                <td class="num" data-label="WikiText-2 PPL">156.781 (+50.299)</td>
+                <td data-label="HF parity">Not parity-matched (per-tensor activation outliers)</td>
+              </tr>
+              <tr>
+                <td data-label="Precision mode">INT8 weights + KV-INT8</td>
+                <td class="num" data-label="Model weights">232.02 MB</td>
+                <td class="num" data-label="KV-cache / token">19,584 B</td>
+                <td class="num" data-label="WikiText-2 PPL">147.019 (+40.538)</td>
+                <td data-label="HF parity">Not parity-matched (quantized weights and KV cache)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <!-- 05: Schema & Local Reproduction -->
-    <section class="signal-section" aria-labelledby="sec-cli-title">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="sec-num">05</span>
-          <h2 class="sec-title" id="sec-cli-title">Record Your Own Trace &amp; Schema</h2>
+    <!-- Local CLI & Schema -->
+    <section class="lower-band" aria-labelledby="cli-title">
+      <div class="wrap">
+        <h2 class="band-title" id="cli-title">Record your own trace</h2>
+        <p class="band-sub">GPT-2 124M weights (474.7 MB FP32 / 232.0 MB INT8) execute in the native C++20 binary. Export a JSON trace locally and load it above with Load trace or drag-and-drop.</p>
+        <pre class="cli-pre" id="cli-command-box"></pre>
+        <div class="cli-actions">
+          <button type="button" class="plain-btn" id="btn-copy-cli">Copy command</button>
+          <button type="button" class="plain-btn" id="btn-dl-trace">Download active JSON</button>
+          <button type="button" class="plain-btn" id="btn-dl-schema">Download schema.json</button>
+          <button type="button" class="plain-btn" id="btn-open-schema-2">Inspect schema</button>
+          <span class="brand-note" id="copy-status" aria-live="polite"></span>
         </div>
-        <span class="sec-meta">C++20 CLI &middot; JSON v1 &amp; v2 compatible</span>
       </div>
-
-      <article class="card">
-        <pre class="cli-box" id="cli-command-box"></pre>
-        <div class="schema-actions">
-          <button type="button" class="btn btn-primary" id="btn-copy-cli">Copy CLI command</button>
-          <button type="button" class="btn" id="btn-dl-trace">Download active JSON</button>
-          <button type="button" class="btn" id="btn-dl-schema">Download schema.json</button>
-          <button type="button" class="btn" id="btn-open-schema-2">Inspect schema</button>
-          <span class="sec-meta" id="copy-status" aria-live="polite"></span>
-        </div>
-      </article>
     </section>
   </main>
 
-  <footer class="site-footer" role="contentinfo">
-    <div class="container footer-inner">
-      <span>NanoInfer &middot; Recorded GPT-2 124M trace inspector (zero browser inference)</span>
-      <nav class="masthead-links" aria-label="Footer links">
-        <a href="https://dhruvkithany.github.io/" class="nav-link" target="_blank" rel="noopener noreferrer">&larr; Portfolio</a>
-        <a href="https://dhruvkithany.github.io/nanoinfer.html" class="nav-link" target="_blank" rel="noopener noreferrer">Case Study</a>
-        <a href="https://github.com/DhruvKithany/NanoInfer" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
+  <footer class="site-foot" role="contentinfo">
+    <div class="wrap foot-row">
+      <span>NanoInfer &middot; Offline recorded-trace inspector for C++20 GPT-2 124M</span>
+      <nav class="head-links" aria-label="Footer links">
+        <a href="https://dhruvkithany.github.io/lab/" class="head-link" target="_blank" rel="noopener noreferrer">The Lab</a>
+        <a href="https://dhruvkithany.github.io/nanoinfer.html" class="head-link" target="_blank" rel="noopener noreferrer">Case study</a>
+        <a href="https://github.com/DhruvKithany/NanoInfer" class="head-link" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
     </div>
   </footer>
 
-  <!-- Schema & CLI Dialog -->
   <dialog id="schema-dialog" class="schema-dialog" aria-labelledby="schema-dialog-title">
     <div class="dialog-head">
-      <h2 class="dialog-title" id="schema-dialog-title">Trace JSON Schema &amp; Local CLI</h2>
-      <button type="button" class="btn" id="btn-close-schema">Close</button>
+      <h2 class="dialog-title" id="schema-dialog-title">Trace JSON schema</h2>
+      <button type="button" class="plain-btn" id="btn-close-schema">Close</button>
     </div>
     <div class="dialog-body">
-      <p class="dialog-note">
-        This inspector accepts both the original minimal <strong>v1</strong> trace format and the enriched <strong>v2</strong> format emitted by the updated C++20 binary (<code>nanoinfer --json-trace</code>). Files are validated locally in memory and never uploaded.
-      </p>
-      <ul class="schema-list">
-        <li>Required top-level fields: <code>prompt</code>, <code>temp</code>, <code>top_k</code>, <code>top_p</code>, <code>min_p</code>, <code>prefill_tok_s</code>, <code>decode_tok_s</code>, <code>steps</code> (non-empty array).</li>
-        <li>Required per-step fields: <code>token</code>, <code>entropy</code> (&ge; 0 bits), <code>top1</code> ([0, 1]), <code>top5</code> (array of <code>{tok, p}</code>).</li>
-        <li>Optional v2 fields: <code>schema_version</code>, <code>mode</code>, <code>model</code>, <code>kernel</code>, <code>opt_level</code>, <code>use_int8</code>, <code>use_kv_int8</code>, <code>threads</code>, <code>machine</code>, <code>seed</code>, <code>prompt_tokens</code>, <code>gen_tokens</code>, <code>dist_temp</code>, <code>prefill_ms</code>, <code>decode_ms</code>, <code>peak_rss_mb</code>, plus per-step <code>token_id</code>, <code>sampled_p</code>, <code>sampled_rank</code>.</li>
+      <p>Accepts both minimal legacy <strong>v1</strong> traces and enriched <strong>v2</strong> traces written by <code>nanoinfer --json-trace</code>. Files are parsed and validated locally in memory.</p>
+      <ul>
+        <li>Required top-level: <code>prompt</code>, <code>temp</code>, <code>top_k</code>, <code>top_p</code>, <code>min_p</code>, <code>prefill_tok_s</code>, <code>decode_tok_s</code>, non-empty <code>steps</code>.</li>
+        <li>Required per step: <code>token</code>, <code>entropy</code> (&ge; 0 bits), <code>top1</code> ([0, 1]), <code>top5</code> (<code>{tok, p}</code>).</li>
+        <li>Optional v2 fields: <code>schema_version</code>, <code>mode</code>, <code>model</code>, <code>kernel</code>, <code>opt_level</code>, <code>use_int8</code>, <code>use_kv_int8</code>, <code>threads</code>, <code>machine</code>, <code>seed</code>, <code>prompt_tokens</code>, <code>gen_tokens</code>, <code>dist_temp</code>, <code>prefill_ms</code>, <code>decode_ms</code>, <code>peak_rss_mb</code>, and per-step <code>token_id</code>, <code>sampled_p</code>, <code>sampled_rank</code>.</li>
       </ul>
-      <div class="schema-actions" style="margin-bottom:8px;">
-        <button type="button" class="btn btn-primary" id="btn-modal-dl-schema">Download schema.json</button>
-        <button type="button" class="btn" id="btn-modal-dl-trace">Download active trace</button>
+      <div class="cli-actions">
+        <button type="button" class="plain-btn" id="btn-modal-dl-schema">Download schema.json</button>
+        <button type="button" class="plain-btn" id="btn-modal-dl-trace">Download active trace</button>
       </div>
       <pre class="dialog-pre" id="schema-preview">Loading schema.json…</pre>
     </div>
@@ -1617,11 +1175,11 @@
       'use strict';
 
       const REF_BENCHMARKS = [
-        { id: 'fp32-scalar', label: 'Scalar FP32 (--opt 0)',                 prefill: 21.92, decode: 11.88, speedup: '1.00x', rss: '679.4 MB' },
-        { id: 'fp32-avx2',   label: 'AVX2 FMA FP32 (--opt 1)',               prefill: 40.20, decode: 25.89, speedup: '2.18x', rss: '679.4 MB' },
-        { id: 'fp32-avx2mt', label: 'AVX2 + OpenMP FP32 (--opt 2)',          prefill: 31.73, decode: 33.48, speedup: '2.82x', rss: '679.5 MB' },
-        { id: 'int8',        label: 'AVX2 + OpenMP INT8 GEMM (--int8)',      prefill: 77.36, decode: 60.02, speedup: '5.05x', rss: '679.6 MB' },
-        { id: 'int8-kvint8', label: 'AVX2 + OpenMP INT8 + KV-INT8',          prefill: 75.10, decode: 62.09, speedup: '5.23x', rss: '626.7 MB' },
+        { id: 'fp32-scalar', label: 'Scalar FP32 (--opt 0)',            prefill: 21.92, decode: 11.88, speedup: '1.00x', rss: 679.4, hasTrace: true },
+        { id: 'fp32-avx2',   label: 'AVX2 FMA FP32 (--opt 1)',          prefill: 40.20, decode: 25.89, speedup: '2.18x', rss: 679.4, hasTrace: false },
+        { id: 'fp32-avx2mt', label: 'AVX2 + OpenMP FP32 (--opt 2)',     prefill: 31.73, decode: 33.48, speedup: '2.82x', rss: 679.5, hasTrace: true },
+        { id: 'int8',        label: 'AVX2 + OpenMP INT8 GEMM (--int8)', prefill: 77.36, decode: 60.02, speedup: '5.05x', rss: 679.6, hasTrace: true },
+        { id: 'int8-kvint8', label: 'AVX2 + OpenMP INT8 + KV-INT8',     prefill: 75.10, decode: 62.09, speedup: '5.23x', rss: 626.7, hasTrace: true },
       ];
 
       const EMBEDDED_SCHEMA_FALLBACK = {
@@ -1632,48 +1190,14 @@
         properties: {
           schema_version: { type: 'integer', enum: [1, 2] },
           mode: { type: 'string', const: 'recorded' },
-          model: { type: 'string' },
-          kernel: { type: 'string' },
-          opt_level: { type: 'integer', enum: [0, 1, 2] },
-          use_int8: { type: 'boolean' },
-          use_kv_int8: { type: 'boolean' },
-          threads: { type: 'integer', minimum: 1 },
-          machine: { type: 'string' },
-          seed: { type: 'integer', minimum: 0 },
           prompt: { type: 'string' },
           temp: { type: 'number', minimum: 0 },
-          dist_temp: { type: 'number', exclusiveMinimum: 0 },
           top_k: { type: 'integer', minimum: 0 },
           top_p: { type: 'number', minimum: 0, maximum: 1 },
           min_p: { type: 'number', minimum: 0, maximum: 1 },
           prefill_tok_s: { type: 'number', minimum: 0 },
           decode_tok_s: { type: 'number', minimum: 0 },
-          peak_rss_mb: { type: 'number', minimum: 0 },
-          steps: {
-            type: 'array',
-            minItems: 1,
-            items: {
-              type: 'object',
-              required: ['token', 'entropy', 'top1', 'top5'],
-              properties: {
-                token: { type: 'string' },
-                token_id: { type: 'integer' },
-                entropy: { type: 'number', minimum: 0 },
-                top1: { type: 'number', minimum: 0, maximum: 1 },
-                sampled_p: { type: 'number', minimum: 0, maximum: 1 },
-                sampled_rank: { type: 'integer', minimum: 1 },
-                top5: {
-                  type: 'array',
-                  minItems: 1,
-                  items: {
-                    type: 'object',
-                    required: ['tok', 'p'],
-                    properties: { tok: { type: 'string' }, p: { type: 'number', minimum: 0, maximum: 1 } }
-                  }
-                }
-              }
-            }
-          }
+          steps: { type: 'array', minItems: 1 }
         }
       };
 
@@ -1692,8 +1216,8 @@
 
       const el = id => document.getElementById(id);
 
-      function escapeHtml(str) {
-        return String(str)
+      function escapeHtml(s) {
+        return String(s)
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
@@ -1726,10 +1250,28 @@
         return { label: cleaned || '∅', isSpecial: false, isNewline: false, isSpaced };
       }
 
+      // Continuous flat underline hue: quiet plum (0b) -> violet (mid) -> magenta (high)
+      function heatUnderlineColor(entropy, maxH) {
+        const t = Math.max(0, Math.min(1, entropy / maxH));
+        if (t <= 0.5) {
+          const u = t * 2;
+          const r = Math.round(52 + (158 - 52) * u);
+          const g = Math.round(43 + (128 - 43) * u);
+          const b = Math.round(74 + (245 - 74) * u);
+          return `rgb(${r}, ${g}, ${b})`;
+        } else {
+          const u = (t - 0.5) * 2;
+          const r = Math.round(158 + (221 - 158) * u);
+          const g = Math.round(128 + (76 - 128) * u);
+          const b = Math.round(245 + (169 - 245) * u);
+          return `rgb(${r}, ${g}, ${b})`;
+        }
+      }
+
       function setStatus(msg, kind = 'default') {
         const node = el('bench-status');
         node.textContent = msg;
-        node.className = 'bench-status' + (kind === 'error' ? ' is-error' : kind === 'notice' ? ' is-notice' : '');
+        node.className = kind === 'error' ? 'is-error' : kind === 'notice' ? 'is-notice' : '';
       }
 
       function validateTrace(data) {
@@ -1814,17 +1356,15 @@
         const flags = [`--opt ${opt}`];
         if (data.use_int8) flags.push('--int8');
         if (data.use_kv_int8) flags.push('--kv-int8');
-        const promptJson = JSON.stringify(data.prompt);
-        const configNote = cfgId === 'legacy-v1'
-          ? '# Legacy v1 trace lacked kernel flags; example below uses AVX2+OMP FP32:\n'
+        const note = cfgId === 'legacy-v1'
+          ? '# Legacy v1 trace omitted kernel flags; example uses AVX2+OMP FP32:\n'
           : '';
         return (
-          configNote +
-          `./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin \\\n` +
-          `  --prompt ${promptJson} --max-tokens ${data.steps.length} \\\n` +
-          `  --temp ${data.temp} --top-k ${data.top_k} --top-p ${data.top_p} --min-p ${data.min_p} --seed ${seed} ${flags.join(' ')} \\\n` +
-          `  --machine "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)" \\\n` +
-          `  --json-trace visualizer/trace_custom.json`
+          note +
+          `./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin ` +
+          `--prompt ${JSON.stringify(data.prompt)} --max-tokens ${data.steps.length} ` +
+          `--temp ${data.temp} --top-k ${data.top_k} --top-p ${data.top_p} --min-p ${data.min_p} --seed ${seed} ${flags.join(' ')} ` +
+          `--machine "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)" --json-trace visualizer/trace_custom.json`
         );
       }
 
@@ -1840,7 +1380,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      /* ---------- Dual-Axis Responsive SVG Chart ---------- */
+      /* ---------- Dual-Axis Full-Width SVG Chart ---------- */
       function drawChart() {
         const svg = el('entropy-svg');
         const wrap = el('chart-wrap');
@@ -1851,12 +1391,12 @@
         }
         const steps = trace.steps;
         const rect = wrap.getBoundingClientRect();
-        const W = Math.max(300, Math.round(rect.width || 640));
-        const H = Math.max(200, Math.round(rect.height || 252));
-        const padL = W < 440 ? 48 : 54;
-        const padR = W < 440 ? 52 : 58;
-        const padT = 28;
-        const padB = 40;
+        const W = Math.max(300, Math.round(rect.width || 1100));
+        const H = Math.max(210, Math.round(rect.height || 270));
+        const padL = W < 480 ? 52 : 60;
+        const padR = W < 480 ? 56 : 64;
+        const padT = 30;
+        const padB = 44;
         const plotW = Math.max(80, W - padL - padR);
         const plotH = Math.max(80, H - padT - padB);
         const maxH = state.chartMaxH;
@@ -1881,52 +1421,49 @@
         for (const ht of entTicks) {
           const y = yEnt(ht).toFixed(1);
           const lbl = Number.isInteger(ht) ? String(ht) : ht.toFixed(1);
-          gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#251f36" stroke-width="1"/>`;
-          gridSvg += `<text x="${padL - 8}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" fill="#e89cd2" font-family="Cascadia Mono, Consolas, monospace" font-size="10">${lbl}</text>`;
+          gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#231d30" stroke-width="1"/>`;
+          gridSvg += `<text x="${padL - 9}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#e694c9" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${lbl}</text>`;
         }
         for (const pt of probTicks) {
           const y = yProb(pt).toFixed(1);
-          gridSvg += `<line x1="${padL + plotW}" y1="${y}" x2="${padL + plotW + 4}" y2="${y}" stroke="#4b3f6e" stroke-width="1"/>`;
-          gridSvg += `<text x="${padL + plotW + 8}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="start" fill="#c4b5fd" font-family="Cascadia Mono, Consolas, monospace" font-size="10">${Math.round(pt * 100)}%</text>`;
+          gridSvg += `<line x1="${padL + plotW}" y1="${y}" x2="${padL + plotW + 5}" y2="${y}" stroke="#433a5c" stroke-width="1"/>`;
+          gridSvg += `<text x="${padL + plotW + 9}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="start" fill="#c3b1f9" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${Math.round(pt * 100)}%</text>`;
         }
 
-        // X-axis ticks (always include 1 and N)
-        const tickCount = Math.min(steps.length, W < 440 ? 5 : 8);
-        const xTicksSet = new Set([0, steps.length - 1]);
-        if (tickCount > 2) {
-          for (let k = 1; k < tickCount - 1; k++) {
-            xTicksSet.add(Math.round((k / (tickCount - 1)) * (steps.length - 1)));
-          }
+        // Complete X-axis ticks: always include 1 and N without collision
+        const lastIdx = steps.length - 1;
+        const stepInterval = W < 480 ? 8 : (W < 820 ? 5 : 4);
+        const xTicks = [0];
+        for (let i = stepInterval - 1; i < lastIdx; i += stepInterval) {
+          if (xFor(lastIdx) - xFor(i) >= 34) xTicks.push(i);
         }
-        const xTicks = Array.from(xTicksSet).sort((a, b) => a - b);
+        if (lastIdx > 0 && xTicks[xTicks.length - 1] !== lastIdx) xTicks.push(lastIdx);
+
         let xAxisSvg = '';
         for (const i of xTicks) {
           const x = xFor(i).toFixed(1);
-          xAxisSvg += `<line x1="${x}" y1="${padT + plotH}" x2="${x}" y2="${padT + plotH + 4}" stroke="#4b3f6e" stroke-width="1"/>`;
-          xAxisSvg += `<text x="${x}" y="${padT + plotH + 17}" text-anchor="middle" fill="#938aa8" font-family="Cascadia Mono, Consolas, monospace" font-size="10">${i + 1}</text>`;
+          xAxisSvg += `<line x1="${x}" y1="${padT + plotH}" x2="${x}" y2="${padT + plotH + 5}" stroke="#433a5c" stroke-width="1"/>`;
+          xAxisSvg += `<text x="${x}" y="${padT + plotH + 19}" text-anchor="middle" fill="#9d96ab" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${i + 1}</text>`;
         }
 
-        // Peak entropy index + haloed pill label so curves never obscure it
+        // Peak entropy label backed by flat ink strip
         let peakIdx = 0;
         steps.forEach((s, i) => { if (s.entropy > steps[peakIdx].entropy) peakIdx = i; });
         const peakX = xFor(peakIdx);
         const peakY = yEnt(steps[peakIdx].entropy);
-        const peakText = `Peak #${peakIdx + 1} · ${steps[peakIdx].entropy.toFixed(2)}b`;
-        const pillW = peakText.length * 6.4 + 12;
-        const pillH = 16;
-        let pillX = peakX - pillW / 2;
-        pillX = Math.max(padL + 3, Math.min(padL + plotW - pillW - 3, pillX));
-        const pillY = Math.max(4, peakY - pillH - 7);
+        const peakText = `Peak #${peakIdx + 1} · ${steps[peakIdx].entropy.toFixed(2)} b`;
+        const pillW = peakText.length * 7.2 + 12;
+        const pillH = 18;
+        const pillX = Math.max(padL + 2, Math.min(padL + plotW - pillW - 2, peakX - pillW / 2));
+        const pillY = Math.max(4, peakY - pillH - 8);
 
-        // Curves & filled area
-        const entPoints = steps.map((s, i) => `${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ');
+        const entPts = steps.map((s, i) => `${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ');
         const areaPath =
           `M ${xFor(0).toFixed(1)},${(padT + plotH).toFixed(1)} ` +
           steps.map((s, i) => `L ${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ') +
-          ` L ${xFor(steps.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
-        const probPoints = steps.map((s, i) => `${xFor(i).toFixed(1)},${yProb(s.top1).toFixed(1)}`).join(' ');
+          ` L ${xFor(lastIdx).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        const probPts = steps.map((s, i) => `${xFor(i).toFixed(1)},${yProb(s.top1).toFixed(1)}`).join(' ');
 
-        // Active cursor
         const idx = state.currentIdx;
         const st = steps[idx];
         const info = stepSampleInfo(st);
@@ -1934,42 +1471,37 @@
         const ayEnt = yEnt(st.entropy).toFixed(1);
         const ayTop1 = yProb(info.top1P).toFixed(1);
         const sampledMarker = info.sampledP !== null
-          ? `<circle cx="${ax}" cy="${yProb(info.sampledP).toFixed(1)}" r="6" fill="none" stroke="#f5a623" stroke-width="2.2"/>`
+          ? `<circle cx="${ax}" cy="${yProb(info.sampledP).toFixed(1)}" r="6" fill="none" stroke="#f0a830" stroke-width="2.2"/>`
           : '';
 
-        const axisTitleY = padT + plotH / 2;
-        const descText = `${steps.length} decode steps. Mean entropy ${(steps.reduce((a, s) => a + s.entropy, 0) / steps.length).toFixed(2)} bits. Peak entropy at step ${peakIdx + 1} (${steps[peakIdx].entropy.toFixed(2)} bits). Active step ${idx + 1}: H=${st.entropy.toFixed(2)} bits, Top-1=${(info.top1P * 100).toFixed(1)}%.`;
+        const midY = padT + plotH / 2;
+        const title = `${steps.length} decode steps. Peak entropy at step ${peakIdx + 1} (${steps[peakIdx].entropy.toFixed(2)} bits). Active step ${idx + 1}: H=${st.entropy.toFixed(2)} bits, Top-1=${(info.top1P * 100).toFixed(1)}%.`;
 
         svg.innerHTML = `
-          <title>${escapeHtml(descText)}</title>
-          <defs>
-            <linearGradient id="entAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#e856b8" stop-opacity="0.34"/>
-              <stop offset="55%" stop-color="#a78bfa" stop-opacity="0.12"/>
-              <stop offset="100%" stop-color="#0b0912" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
+          <title>${escapeHtml(title)}</title>
           ${gridSvg}
-          <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="#393052" stroke-width="1"/>
-          <path d="${areaPath}" fill="url(#entAreaGrad)"/>
-          <polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${probPoints}"/>
-          <polyline fill="none" stroke="#e856b8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${entPoints}"/>
-          <line x1="${ax}" y1="${padT}" x2="${ax}" y2="${padT + plotH}" stroke="#f5a623" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.75"/>
-          <circle cx="${peakX.toFixed(1)}" cy="${peakY.toFixed(1)}" r="3.5" fill="#e856b8" fill-opacity="0.7" stroke="#f3f0f8" stroke-width="1"/>
-          <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH}" rx="3" fill="#0b0912" fill-opacity="0.92" stroke="#e856b8" stroke-opacity="0.45" stroke-width="1"/>
-          <text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + 11.3).toFixed(1)}" text-anchor="middle" fill="#f7c4e7" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5">${escapeHtml(peakText)}</text>
-          <circle cx="${ax}" cy="${ayEnt}" r="4.5" fill="#e856b8" stroke="#08070c" stroke-width="1.6"/>
-          <circle cx="${ax}" cy="${ayTop1}" r="3.8" fill="#a78bfa" stroke="#08070c" stroke-width="1.4"/>
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#433a5c" stroke-width="1"/>
+          <line x1="${padL + plotW}" y1="${padT}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#433a5c" stroke-width="1"/>
+          <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#433a5c" stroke-width="1"/>
+          <path d="${areaPath}" fill="#dd4ca9" fill-opacity="0.16"/>
+          <polyline fill="none" stroke="#9e80f5" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" points="${probPts}"/>
+          <polyline fill="none" stroke="#dd4ca9" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" points="${entPts}"/>
+          <line x1="${ax}" y1="${padT}" x2="${ax}" y2="${padT + plotH}" stroke="#f0a830" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.8"/>
+          <circle cx="${peakX.toFixed(1)}" cy="${peakY.toFixed(1)}" r="3.5" fill="#dd4ca9" stroke="#f3f0e8" stroke-width="1"/>
+          <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH}" fill="#0c0a11" stroke="#433a5c" stroke-width="1"/>
+          <text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + 12.5).toFixed(1)}" text-anchor="middle" fill="#f3f0e8" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${escapeHtml(peakText)}</text>
+          <circle cx="${ax}" cy="${ayEnt}" r="4.5" fill="#dd4ca9" stroke="#0c0a11" stroke-width="1.5"/>
+          <circle cx="${ax}" cy="${ayTop1}" r="3.8" fill="#9e80f5" stroke="#0c0a11" stroke-width="1.4"/>
           ${sampledMarker}
           ${xAxisSvg}
-          <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#938aa8" font-family="Cascadia Mono, Consolas, monospace" font-size="10">Decode step</text>
-          <text x="11" y="${axisTitleY.toFixed(1)}" text-anchor="middle" fill="#e89cd2" font-family="Cascadia Mono, Consolas, monospace" font-size="10" transform="rotate(-90 11 ${axisTitleY.toFixed(1)})">Entropy H (bits)</text>
-          <text x="${W - 11}" y="${axisTitleY.toFixed(1)}" text-anchor="middle" fill="#c4b5fd" font-family="Cascadia Mono, Consolas, monospace" font-size="10" transform="rotate(90 ${W - 11} ${axisTitleY.toFixed(1)})">Top-1 Prob (%)</text>
+          <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#9d96ab" font-family="Segoe UI, Arial, sans-serif" font-size="12">Decode step</text>
+          <text x="14" y="${midY.toFixed(1)}" text-anchor="middle" fill="#e694c9" font-family="Segoe UI, Arial, sans-serif" font-size="12" transform="rotate(-90 14 ${midY.toFixed(1)})">Entropy (bits)</text>
+          <text x="${W - 14}" y="${midY.toFixed(1)}" text-anchor="middle" fill="#c3b1f9" font-family="Segoe UI, Arial, sans-serif" font-size="12" transform="rotate(90 ${W - 14} ${midY.toFixed(1)})">Top-1 prob (%)</text>
         `;
       }
 
-      /* ---------- Select Step ---------- */
-      function selectStep(idx, scrollLedger = true) {
+      /* ---------- Select Step (NO window autoscroll!) ---------- */
+      function selectStep(idx) {
         const trace = state.trace;
         if (!trace || !trace.steps.length) return;
         const clamped = Math.max(0, Math.min(trace.steps.length - 1, idx));
@@ -1978,8 +1510,7 @@
         const st = trace.steps[clamped];
         const info = stepSampleInfo(st);
 
-        // Update hero tokens
-        document.querySelectorAll('.tok-chip').forEach((node, i) => {
+        document.querySelectorAll('.tok-btn').forEach((node, i) => {
           const active = i === clamped;
           node.classList.toggle('is-active', active);
           node.setAttribute('aria-pressed', String(active));
@@ -1987,7 +1518,7 @@
           else node.removeAttribute('aria-current');
         });
 
-        // Update ledger buttons
+        // Update ledger buttons without scrolling the page window
         const rows = document.querySelectorAll('.step-btn');
         rows.forEach((node, i) => {
           const active = i === clamped;
@@ -1995,12 +1526,8 @@
           if (active) node.setAttribute('aria-current', 'step');
           else node.removeAttribute('aria-current');
         });
-        if (scrollLedger && rows[clamped]) {
-          rows[clamped].scrollIntoView({ block: 'nearest' });
-        }
 
-        // Stepper buttons & aria-disabled
-        el('step-readout').textContent = `Step ${String(clamped + 1).padStart(2, '0')} / ${total}`;
+        el('step-readout').textContent = `Step ${clamped + 1} of ${total}`;
         const atStart = clamped === 0;
         const atEnd = clamped === total - 1;
         el('btn-first').disabled = atStart;
@@ -2010,87 +1537,58 @@
         el('btn-next').disabled = atEnd;
         el('btn-next').setAttribute('aria-disabled', String(atEnd));
 
-        // Step telemetry — strictly separated Sampled vs Top-1
-        const stepLabel = `STEP ${String(clamped + 1).padStart(2, '0')} / ${total}`;
-        el('sel-step-eyebrow').textContent = stepLabel;
-        el('spectrum-sec-meta').textContent = `Step ${clamped + 1} · ${info.isTop1 ? 'Sampled matches Top-1' : 'Sampled diverged from Top-1'}`;
-        el('chart-cursor-label').textContent = `Step ${clamped + 1}: ${formatTokenLiteral(st.token)} · H=${st.entropy.toFixed(2)}b · Top-1=${(info.top1P * 100).toFixed(1)}%`;
-
-        const isGreedy = trace.temp <= 1e-5;
-        el('sampling-mode-badge').textContent = isGreedy
-          ? `Greedy argmax (T=${trace.dist_temp ?? 1} dist)`
-          : `Softmax(z / ${trace.temp}) · k=${trace.top_k} · p=${trace.top_p}`;
-
+        el('spectrum-heading').textContent = `Step ${clamped + 1} distribution`;
         el('m-sampled-tok').textContent = formatTokenLiteral(st.token);
-        el('m-sampled-rank').textContent = info.rank !== null ? `Rank #${info.rank}` : 'Rank >5';
-        el('m-sampled-p').textContent = info.sampledP !== null ? `${(info.sampledP * 100).toFixed(1)}%` : '< Top-5';
+        const rankText = info.rank !== null ? `rank ${info.rank}` : 'rank >5';
+        const sampledPText = info.sampledP !== null ? `${(info.sampledP * 100).toFixed(1)}%` : '< Top-5';
+        el('m-sampled-sub').textContent = `Sampled p: ${sampledPText} (${rankText})`;
 
         el('m-top1-tok').textContent = formatTokenLiteral(info.top1Tok);
-        el('m-top1-p').textContent = `${(info.top1P * 100).toFixed(1)}%`;
+        el('m-top1-sub').textContent = `Top-1 p: ${(info.top1P * 100).toFixed(1)}% (rank 1)`;
 
-        el('m-ent').textContent = `${st.entropy.toFixed(3)} bits`;
-        const maxVocabBits = Math.log2(50257);
-        el('m-ent-sub').textContent = `of ${maxVocabBits.toFixed(1)}b max (V=50,257)`;
-
-        const top5Sum = st.top5.reduce((acc, item) => acc + item.p, 0);
-        const tailMass = Math.max(0, 1 - top5Sum);
-        el('m-tail').textContent = `${(tailMass * 100).toFixed(1)}%`;
-        el('m-tail-sub').textContent = `Top-5 sum: ${(top5Sum * 100).toFixed(1)}%`;
-
+        const isGreedy = trace.temp <= 1e-5;
         const divNote = el('divergence-note');
         if (isGreedy) {
-          divNote.className = 'divergence-note is-match';
-          divNote.textContent = `Greedy argmax chose Rank #1 (${formatTokenLiteral(st.token)}). Reported H and probabilities reflect the unscaled T=${trace.dist_temp ?? 1} softmax distribution.`;
+          divNote.textContent = `Greedy argmax chose rank 1 (${formatTokenLiteral(st.token)}). Entropy and probabilities reflect the unscaled T=${trace.dist_temp ?? 1} softmax distribution.`;
         } else if (!info.isTop1) {
-          divNote.className = 'divergence-note';
-          const spText = info.sampledP !== null ? `${(info.sampledP * 100).toFixed(1)}%` : 'outside Top-5';
-          const rkText = info.rank !== null ? `#${info.rank}` : '>5';
-          divNote.textContent = `Sampled rank ${rkText} (${formatTokenLiteral(st.token)}, ${spText}) instead of Top-1 (${formatTokenLiteral(info.top1Tok)}, ${(info.top1P * 100).toFixed(1)}%) under T=${trace.temp}, top-k=${trace.top_k}, top-p=${trace.top_p}, min-p=${trace.min_p}.`;
+          divNote.innerHTML = `<strong>Sampled ${escapeHtml(rankText)}</strong> (${escapeHtml(formatTokenLiteral(st.token))}, ${escapeHtml(sampledPText)}) instead of Top-1 (${escapeHtml(formatTokenLiteral(info.top1Tok))}, ${(info.top1P * 100).toFixed(1)}%) under T=${trace.temp}, k=${trace.top_k}, p=${trace.top_p}, min-p=${trace.min_p}.`;
         } else {
-          divNote.className = 'divergence-note is-match';
           divNote.textContent = `Sampled token matches Top-1 candidate (${formatTokenLiteral(st.token)}, ${(info.top1P * 100).toFixed(1)}%).`;
         }
 
-        // Horizontal Probability Spectrum Bars
+        const top5Sum = st.top5.reduce((acc, item) => acc + item.p, 0);
+        const tailMass = Math.max(0, 1 - top5Sum);
         const bars = el('spectrum-bars');
         bars.innerHTML = '';
+
         st.top5.forEach((item, rankIdx) => {
           const isSampled = info.matchIdx >= 0 ? rankIdx === info.matchIdx : (item.tok === st.token && rankIdx === 0);
           const pct = item.p * 100;
           const row = document.createElement('div');
           row.className = 'spec-row' + (isSampled ? ' is-sampled' : '');
           row.setAttribute('role', 'listitem');
-          const tagHtml = isSampled ? `<span class="spec-sampled-tag">sampled</span>` : '';
+          const sampledTag = isSampled ? `<span class="spec-sampled-word">sampled</span>` : '';
           row.innerHTML = `
             <span class="spec-rank">#${rankIdx + 1}</span>
-            <span class="spec-tok" title="${escapeHtml(formatTokenLiteral(item.tok))}">
-              <span class="spec-tok-label">${escapeHtml(formatTokenLiteral(item.tok))}</span>
-              ${tagHtml}
-            </span>
-            <div class="spec-track" aria-hidden="true">
-              <div class="spec-fill" style="width:${Math.max(item.p > 0 ? 0.6 : 0, Math.min(100, pct)).toFixed(2)}%"></div>
-            </div>
+            <span class="spec-tok" title="${escapeHtml(formatTokenLiteral(item.tok))}">${escapeHtml(formatTokenLiteral(item.tok))}${sampledTag}</span>
+            <div class="spec-track" aria-hidden="true"><div class="spec-fill" style="width:${Math.max(item.p > 0 ? 0.6 : 0, Math.min(100, pct)).toFixed(2)}%"></div></div>
             <span class="spec-pct">${pct < 0.05 && item.p > 0 ? '<0.1%' : pct.toFixed(1) + '%'}</span>
           `;
           bars.appendChild(row);
         });
 
-        // Tail mass row
         const tailPct = tailMass * 100;
         const tailRow = document.createElement('div');
         tailRow.className = 'spec-row is-tail';
         tailRow.setAttribute('role', 'listitem');
         tailRow.innerHTML = `
           <span class="spec-rank">&gt;5</span>
-          <span class="spec-tok" title="Combined probability mass of all tokens outside the top 5"><span class="spec-tok-label">Tail mass</span></span>
-          <div class="spec-track" aria-hidden="true">
-            <div class="spec-fill" style="width:${Math.max(tailMass > 0 ? 0.5 : 0, Math.min(100, tailPct)).toFixed(2)}%"></div>
-          </div>
+          <span class="spec-tok">Tail mass</span>
+          <div class="spec-track" aria-hidden="true"><div class="spec-fill" style="width:${Math.max(tailMass > 0 ? 0.5 : 0, Math.min(100, tailPct)).toFixed(2)}%"></div></div>
           <span class="spec-pct">${tailPct.toFixed(1)}%</span>
         `;
         bars.appendChild(tailRow);
 
-        // If sampled token was outside Top-5, show explicit amber callout row
         if (info.outsideTop5) {
           const outRow = document.createElement('div');
           outRow.className = 'spec-row is-outside';
@@ -2099,72 +1597,78 @@
           const op = info.sampledP !== null ? `${(info.sampledP * 100).toFixed(2)}%` : 'n/a';
           outRow.innerHTML = `
             <span class="spec-rank">${escapeHtml(rk)}</span>
-            <span class="spec-tok">
-              <span class="spec-tok-label">Sampled outside Top-5: ${escapeHtml(formatTokenLiteral(st.token))}</span>
-              <span class="spec-sampled-tag">sampled</span>
-            </span>
+            <span class="spec-tok">Sampled outside Top-5: ${escapeHtml(formatTokenLiteral(st.token))}</span>
             <span class="spec-pct">${escapeHtml(op)}</span>
           `;
           bars.appendChild(outRow);
         }
 
-        el('sum-check').innerHTML = `<span>Top-5 (${(top5Sum * 100).toFixed(1)}%) + Tail (${tailPct.toFixed(1)}%) = <strong>${((top5Sum + tailMass) * 100).toFixed(1)}%</strong></span><span>Total vocab: 50,257 BPE</span>`;
+        el('sum-check').innerHTML = `Entropy <span class="mono">${st.entropy.toFixed(3)} bits</span> (of 15.6 max) &middot; Top-5 <span class="mono">${(top5Sum * 100).toFixed(1)}%</span> + Tail <span class="mono">${tailPct.toFixed(1)}%</span> = <span class="mono">${((top5Sum + tailMass) * 100).toFixed(1)}%</span>`;
+        el('chart-cursor-label').textContent = `Step ${clamped + 1}: ${formatTokenLiteral(st.token)} · H=${st.entropy.toFixed(2)} bits · Top-1=${(info.top1P * 100).toFixed(1)}%`;
 
         drawChart();
       }
 
-      /* ---------- Render Provenance & Benchmarks ---------- */
-      function renderProvenance(data) {
+      /* ---------- Render Reconciliation Table ---------- */
+      function renderReconciliation(data) {
         const cfgId = inferConfigId(data);
-        const isV2 = data.schema_version === 2;
-        el('prov-schema-badge').textContent = isV2 ? 'Schema v2 · full flags' : 'Legacy v1 · unlabeled flags';
+        const promptTokText = Number.isInteger(data.prompt_tokens) ? `${data.prompt_tokens} prompt` : 'prompt length unrecorded';
+        const kernelText = data.kernel || 'unrecorded (legacy v1 schema)';
+        const machineText = data.machine || 'unrecorded (legacy v1 schema)';
+        const kvText = typeof data.use_kv_int8 === 'boolean' ? (data.use_kv_int8 ? 'KV-INT8' : 'KV-FP32') : 'unrecorded';
+        const seedText = Number.isInteger(data.seed) ? `seed ${data.seed}` : 'seed unrecorded';
+        const rssText = typeof data.peak_rss_mb === 'number' ? `${data.peak_rss_mb.toFixed(1)} MB RSS` : 'RSS unrecorded';
 
-        const kvRows = [
-          ['Mode', 'Recorded (offline JSON trace)'],
-          ['Source file', state.isCustomFile ? `Custom upload (${state.activeSourceName})` : state.activeSourceName],
-          ['Model', data.model || 'GPT-2 small (124M)'],
-          ['Kernel / Quant', data.kernel || 'Not recorded in legacy v1 JSON'],
-          ['KV-Cache', typeof data.use_kv_int8 === 'boolean' ? (data.use_kv_int8 ? 'INT8 (19,584 B/tok)' : 'FP32 (73,728 B/tok)') : 'Not recorded in legacy v1 JSON'],
-          ['Threads', Number.isInteger(data.threads) ? String(data.threads) : 'Not recorded'],
-          ['Machine', data.machine || 'Not recorded in legacy v1 JSON'],
-          ['Seed', Number.isInteger(data.seed) ? String(data.seed) : 'Not recorded'],
-          ['Tokens', `${Number.isInteger(data.prompt_tokens) ? data.prompt_tokens + ' prompt · ' : ''}${data.steps.length} decoded`],
-          ['Prefill (this trace)', `${data.prefill_tok_s.toFixed(2)} tok/s${typeof data.prefill_ms === 'number' ? ` (${data.prefill_ms.toFixed(1)} ms)` : ''}`],
-          ['Decode (this trace)', `${data.decode_tok_s.toFixed(2)} tok/s${typeof data.decode_ms === 'number' ? ` (${data.decode_ms.toFixed(1)} ms)` : ''}`],
-          ['Peak RSS', typeof data.peak_rss_mb === 'number' ? `${data.peak_rss_mb.toFixed(1)} MB` : 'Not recorded'],
-        ];
-        if (data.recorded_at) kvRows.push(['Recorded at', data.recorded_at]);
+        el('prov-summary').innerHTML =
+          `Active trace (<span class="mono">${escapeHtml(state.activeSourceName)}</span>): ` +
+          `<strong>${escapeHtml(kernelText)}</strong> &middot; ${escapeHtml(kvText)} &middot; ${escapeHtml(seedText)} &middot; ` +
+          `${escapeHtml(promptTokText)} + ${data.steps.length} decoded &middot; ` +
+          `prefill <span class="mono">${data.prefill_tok_s.toFixed(2)} tok/s</span>, ` +
+          `decode <span class="mono">${data.decode_tok_s.toFixed(2)} tok/s</span>, ` +
+          `<span class="mono">${escapeHtml(rssText)}</span> &middot; machine: ${escapeHtml(machineText)}.`;
 
-        el('prov-table-body').innerHTML = kvRows
-          .map(([k, v]) => `<tr><th scope="row">${escapeHtml(k)}</th><td>${escapeHtml(v)}</td></tr>`)
-          .join('');
-
-        const callout = el('recon-callout');
-        if (cfgId === 'legacy-v1') {
-          callout.innerHTML =
-            `<strong>Why ${data.prefill_tok_s.toFixed(1)} / ${data.decode_tok_s.toFixed(1)} tok/s differs from the 62.09 tok/s Lab headline:</strong> ` +
-            `This baseline <code>trace.json</code> was exported under legacy schema v1 without recording <code>--opt</code>, <code>--int8</code>, <code>--kv-int8</code>, or machine metadata. ` +
-            `The <code>62.09 tok/s</code> (<code>5.23x</code> vs scalar <code>11.88</code>) Lab headline measures <strong>AVX2 + OpenMP INT8 + KV-INT8</strong> on a 24-token greedy benchmark. Switch the bench to <em>INT8 + KV-INT8</em> above to inspect a flagged v2 run.`;
-        } else {
-          const ref = REF_BENCHMARKS.find(b => b.id === cfgId);
-          callout.innerHTML =
-            `<strong>Reconciliation (${escapeHtml(data.kernel || cfgId)}):</strong> ` +
-            `This trace measured <code>${data.decode_tok_s.toFixed(2)} tok/s</code> decode on ${Number.isInteger(data.prompt_tokens) ? `${data.prompt_tokens} prompt` : 'the prompt'} + ${data.steps.length} decoded tokens` +
-            (ref ? ` vs <code>${ref.decode.toFixed(2)} tok/s</code> in the <code>bench_opts.py</code> 24+24 greedy reference (variance reflects prompt length, sampling overhead, and CPU boost/scheduling).` : `.`);
-        }
-
-        el('ref-bench-body').innerHTML = REF_BENCHMARKS.map(row => {
-          const matched = row.id === cfgId;
+        const rows = REF_BENCHMARKS.map(ref => {
+          const isActive = ref.id === cfgId;
+          let tracePre = '—', traceDec = '—', traceRss = '—', status = ref.hasTrace ? 'Available in menu' : 'Reference only (no trace)';
+          if (isActive) {
+            const pRatio = (data.prefill_tok_s / ref.prefill).toFixed(2);
+            const dPct = ((data.decode_tok_s / ref.decode - 1) * 100);
+            const dSign = dPct >= 0 ? '+' : '';
+            tracePre = `${data.prefill_tok_s.toFixed(2)} (${pRatio}×)`;
+            traceDec = `${data.decode_tok_s.toFixed(2)} (${dSign}${dPct.toFixed(0)}%)`;
+            traceRss = typeof data.peak_rss_mb === 'number' ? `${data.peak_rss_mb.toFixed(1)} MB` : 'Unrecorded';
+            status = 'Active trace';
+          }
           return `
-            <tr class="${matched ? 'is-matched' : ''}">
-              <td data-label="Configuration">${escapeHtml(row.label)}${matched ? '<span class="match-chip">active config</span>' : ''}</td>
-              <td class="num ${row.prefill >= 77 ? 'hl' : ''}" data-label="Prefill (tok/s)">${row.prefill.toFixed(2)}</td>
-              <td class="num ${row.decode >= 62 ? 'hl' : ''}" data-label="Decode (tok/s)">${row.decode.toFixed(2)}</td>
-              <td class="num ${row.speedup === '5.23x' ? 'hl' : ''}" data-label="vs Scalar">${row.speedup}</td>
-              <td class="num" data-label="Peak RSS">${row.rss}</td>
+            <tr class="${isActive ? 'is-active-cfg' : ''}">
+              <td data-label="Configuration">${escapeHtml(ref.label)}${isActive ? '<span class="active-note">(active)</span>' : ''}</td>
+              <td class="num" data-label="Ref prefill (24 tok)">${ref.prefill.toFixed(2)}</td>
+              <td class="num" data-label="Trace prefill">${escapeHtml(tracePre)}</td>
+              <td class="num" data-label="Ref decode (24 tok)">${ref.decode.toFixed(2)} (${ref.speedup})</td>
+              <td class="num" data-label="Trace decode">${escapeHtml(traceDec)}</td>
+              <td class="num" data-label="Ref Peak RSS">${ref.rss.toFixed(1)} MB</td>
+              <td class="num" data-label="Trace Peak RSS">${escapeHtml(traceRss)}</td>
+              <td data-label="Recorded trace">${escapeHtml(status)}</td>
             </tr>
           `;
-        }).join('');
+        });
+
+        if (cfgId === 'legacy-v1') {
+          rows.unshift(`
+            <tr class="is-active-cfg">
+              <td data-label="Configuration">Legacy v1 trace.json (flags unlabeled)<span class="active-note">(active)</span></td>
+              <td class="num" data-label="Ref prefill (24 tok)">—</td>
+              <td class="num" data-label="Trace prefill">${data.prefill_tok_s.toFixed(2)}</td>
+              <td class="num" data-label="Ref decode (24 tok)">—</td>
+              <td class="num" data-label="Trace decode">${data.decode_tok_s.toFixed(2)}</td>
+              <td class="num" data-label="Ref Peak RSS">—</td>
+              <td class="num" data-label="Trace Peak RSS">Unrecorded</td>
+              <td data-label="Recorded trace">Legacy baseline (unflagged)</td>
+            </tr>
+          `);
+        }
+
+        el('recon-body').innerHTML = rows.join('');
       }
 
       /* ---------- Render Trace ---------- */
@@ -2181,21 +1685,18 @@
         steps.forEach((s, i) => { if (s.entropy > steps[peakIdx].entropy) peakIdx = i; });
         const offTop1Count = steps.filter(s => !stepSampleInfo(s).isTop1).length;
 
-        const cfgTag = data.kernel ? data.kernel : 'Legacy v1 (flags unlabeled)';
-        el('header-config-summary').textContent = `${data.model || 'GPT-2 124M'} · ${cfgTag}`;
+        const cfgTag = data.kernel ? data.kernel : 'legacy v1 (flags unlabeled)';
+        el('header-note').textContent = `Recorded trace inspector · ${data.model || 'GPT-2 124M'} · ${cfgTag}`;
+        el('sampling-summary').textContent = `Recorded offline · ${data.steps.length} steps · T=${data.temp}, top-k=${data.top_k}, top-p=${data.top_p}, min-p=${data.min_p}`;
 
-        el('prompt-eyebrow').textContent = Number.isInteger(data.prompt_tokens)
-          ? `Prompt · ${data.prompt_tokens} BPE tokens`
-          : 'Prompt (legacy v1 — prompt token count unrecorded)';
-        el('prompt-text').textContent = data.prompt;
-        el('heat-max-label').textContent = `${state.chartMaxH}b`;
-        el('stream-meta').textContent = `${steps.length} decoded steps · T=${data.temp} · top-k=${data.top_k}`;
-        el('stream-summary').textContent = `Mean H: ${meanEnt.toFixed(2)}b · Peak: #${peakIdx + 1} (${steps[peakIdx].entropy.toFixed(2)}b) · Off Top-1: ${offTop1Count}/${steps.length}`;
-        el('chart-summary').textContent = `Mean H ${meanEnt.toFixed(2)}b · Axis 0–${state.chartMaxH}b / 0–100%`;
-        el('btn-peak').textContent = `Peak entropy (#${peakIdx + 1} · ${steps[peakIdx].entropy.toFixed(2)}b)`;
+        const promptTokensLabel = Number.isInteger(data.prompt_tokens) ? ` (${data.prompt_tokens} tokens)` : ' (token count unrecorded in v1)';
+        el('prompt-lead').innerHTML = `Prompt${escapeHtml(promptTokensLabel)}: <strong>${escapeHtml(data.prompt)}</strong>`;
+        el('heat-max-label').textContent = `${state.chartMaxH} bits`;
+        el('stream-summary').textContent = `Mean entropy ${meanEnt.toFixed(2)} bits · Peak step ${peakIdx + 1} (${steps[peakIdx].entropy.toFixed(2)} bits) · Off Top-1: ${offTop1Count}/${steps.length} · Arrow keys, Home/End, E peak`;
+        el('chart-summary').textContent = `Axis 0–${state.chartMaxH} bits / 0–100% · Steps 1–${steps.length}`;
+        el('btn-peak').textContent = `Peak entropy (#${peakIdx + 1})`;
         el('cli-command-box').textContent = buildCliCommand(data);
 
-        // Render Hero Token Stream
         const stream = el('tok-stream');
         const stepList = el('step-list');
         stream.innerHTML = '';
@@ -2204,69 +1705,59 @@
         steps.forEach((st, idx) => {
           const info = stepSampleInfo(st);
           const disp = tokenDisplayInfo(st.token);
-          const heat = Math.max(0, Math.min(1, st.entropy / state.chartMaxH));
+          const ulColor = heatUnderlineColor(st.entropy, state.chartMaxH);
 
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'tok-chip'
+          btn.className = 'tok-btn'
             + (disp.isSpaced ? ' is-spaced' : '')
-            + (disp.isSpecial ? ' is-special' : '')
-            + (!info.isTop1 ? ' is-off-top1' : '');
-          btn.style.setProperty('--heat', heat.toFixed(3));
+            + (disp.isSpecial ? ' is-special' : '');
+          btn.style.setProperty('--ul', ulColor);
           btn.textContent = disp.label;
-          btn.title = `Step ${idx + 1}: ${formatTokenLiteral(st.token)} · H=${st.entropy.toFixed(2)}b · Rank ${info.rank !== null ? '#' + info.rank : '>5'}`;
+          btn.title = `Step ${idx + 1}: ${formatTokenLiteral(st.token)} · H=${st.entropy.toFixed(2)} bits · rank ${info.rank !== null ? info.rank : '>5'}`;
           btn.setAttribute('aria-label', `Step ${idx + 1}, token ${formatTokenLiteral(st.token)}, entropy ${st.entropy.toFixed(2)} bits, rank ${info.rank !== null ? info.rank : 'greater than 5'}`);
           btn.addEventListener('click', () => selectStep(idx));
           stream.appendChild(btn);
 
           if (disp.isNewline) {
-            const br = document.createElement('span');
-            br.className = 'tok-br';
-            br.setAttribute('aria-hidden', 'true');
-            stream.appendChild(br);
+            stream.appendChild(document.createElement('br'));
           }
 
-          // Ledger row
-          const row = document.createElement('button');
-          row.type = 'button';
-          row.className = 'step-btn';
-          row.setAttribute('role', 'listitem');
+          // Proper ARIA nesting: div[role="listitem"] wrapping button
+          const item = document.createElement('div');
+          item.className = 'step-item';
+          item.setAttribute('role', 'listitem');
+          const rowBtn = document.createElement('button');
+          rowBtn.type = 'button';
+          rowBtn.className = 'step-btn';
           const rkText = info.rank !== null ? `#${info.rank}` : '>5';
           const rkOff = info.rank === null || info.rank > 1;
-          row.innerHTML = `
-            <span class="step-col-idx">${String(idx + 1).padStart(2, '0')}</span>
-            <span class="step-col-tok">${escapeHtml(formatTokenLiteral(st.token))}</span>
-            <span class="step-col-ent">${st.entropy.toFixed(2)}</span>
-            <span class="step-col-p1">${(info.top1P * 100).toFixed(1)}%</span>
-            <span class="step-col-rank ${rkOff ? 'is-off' : ''}">${escapeHtml(rkText)}</span>
+          rowBtn.innerHTML = `
+            <span>${String(idx + 1).padStart(2, '0')}</span>
+            <span class="c-tok">${escapeHtml(formatTokenLiteral(st.token))}</span>
+            <span class="c-ent">${st.entropy.toFixed(2)}</span>
+            <span class="c-p1">${(info.top1P * 100).toFixed(1)}%</span>
+            <span class="c-rk ${rkOff ? 'is-off' : ''}">${escapeHtml(rkText)}</span>
           `;
-          row.addEventListener('click', () => selectStep(idx, false));
-          stepList.appendChild(row);
+          rowBtn.addEventListener('click', () => selectStep(idx));
+          item.appendChild(rowBtn);
+          stepList.appendChild(item);
         });
 
-        renderProvenance(data);
-
-        // Default to Step 1 (index 0) — never arbitrary Step 11
-        selectStep(0, false);
-        const list = el('step-list');
-        if (list) list.scrollTop = 0;
+        renderReconciliation(data);
+        selectStep(0);
       }
 
-      /* ---------- Manifest / Lab Bench Controls ---------- */
+      /* ---------- Controls / Manifest ---------- */
       function populateBenchOptions() {
         const m = state.manifest;
-        const selPrompt = el('sel-prompt');
-        const selConfig = el('sel-config');
-        const selTemp = el('sel-temp');
         if (!m) {
-          selPrompt.innerHTML = '<option value="os">Operating Systems (baseline)</option>';
-          selConfig.innerHTML = '<option value="legacy-v1">Legacy v1 (flags unlabeled)</option>';
-          selTemp.innerHTML = '<option value="t08">Balanced (T=0.8)</option>';
-          el('bench-library-meta').textContent = '1 recorded trace (baseline)';
+          el('sel-prompt').innerHTML = '<option value="os">Operating Systems</option>';
+          el('sel-config').innerHTML = '<option value="legacy-v1">Legacy v1 (flags unlabeled)</option>';
+          el('sel-temp').innerHTML = '<option value="t08">Balanced (T=0.8)</option>';
           return;
         }
-        el('bench-library-meta').textContent = `${m.traces.length} recorded traces · ${m.prompts.length} prompts`;
-        selPrompt.innerHTML = m.prompts.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`).join('');
+        el('sel-prompt').innerHTML = m.prompts.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`).join('');
         syncBenchDropdowns();
       }
 
@@ -2274,39 +1765,35 @@
         const m = state.manifest;
         if (!m) return;
         const cur = state.activeEntry || m.traces[0];
-        const selPrompt = el('sel-prompt');
-        const selConfig = el('sel-config');
-        const selTemp = el('sel-temp');
-
-        selPrompt.value = cur.prompt_id;
+        el('sel-prompt').value = cur.prompt_id;
 
         const availConfigs = new Set(m.traces.filter(t => t.prompt_id === cur.prompt_id).map(t => t.config_id));
-        selConfig.innerHTML = m.configs.map(c => {
+        el('sel-config').innerHTML = m.configs.map(c => {
           const ok = availConfigs.has(c.id);
           return `<option value="${escapeHtml(c.id)}" ${ok ? '' : 'disabled'}>${escapeHtml(c.label)}${ok ? '' : ' (not recorded)'}</option>`;
         }).join('');
-        selConfig.value = cur.config_id;
+        el('sel-config').value = cur.config_id;
 
         const availTemps = new Set(m.traces.filter(t => t.prompt_id === cur.prompt_id && t.config_id === cur.config_id).map(t => t.temp_id));
-        selTemp.innerHTML = m.temps.map(t => {
+        el('sel-temp').innerHTML = m.temps.map(t => {
           const ok = availTemps.has(t.id);
           return `<option value="${escapeHtml(t.id)}" ${ok ? '' : 'disabled'}>${escapeHtml(t.label)}${ok ? '' : ' (not recorded)'}</option>`;
         }).join('');
-        selTemp.value = cur.temp_id;
+        el('sel-temp').value = cur.temp_id;
       }
 
       async function loadManifestTrace(entry, statusNote = '') {
         try {
-          setStatus(`Loading recorded trace ${entry.path}…`);
+          setStatus(`Loading ${entry.path}…`);
           const res = await fetch(entry.path, { cache: 'no-store' });
           if (!res.ok) throw new Error(`HTTP ${res.status} loading ${entry.path}`);
           const data = await res.json();
           state.activeEntry = entry;
           renderTrace(data, entry.path, false);
           syncBenchDropdowns();
-          setStatus(statusNote || `Loaded recorded run: ${entry.prompt_label} · ${entry.config_label} · ${entry.temp_label}`);
+          setStatus(statusNote || `Loaded recorded trace: ${entry.prompt_label} · ${entry.config_label} · ${entry.temp_label}`);
         } catch (err) {
-          setStatus(`Could not load ${entry.path}: ${err.message}`, 'error');
+          setStatus(`Error: could not load ${entry.path} (${err.message}).`, 'error');
         }
       }
 
@@ -2316,34 +1803,30 @@
         const pId = el('sel-prompt').value;
         const cId = el('sel-config').value;
         const tId = el('sel-temp').value;
-
         let match = m.traces.find(t => t.prompt_id === pId && t.config_id === cId && t.temp_id === tId);
         let note = '';
         if (!match) {
           if (changed === 'prompt') {
-            match = m.traces.find(t => t.prompt_id === pId && t.config_id === cId)
-              || m.traces.find(t => t.prompt_id === pId);
+            match = m.traces.find(t => t.prompt_id === pId && t.config_id === cId) || m.traces.find(t => t.prompt_id === pId);
           } else if (changed === 'config') {
-            match = m.traces.find(t => t.prompt_id === pId && t.config_id === cId && t.temp_id === tId)
-              || m.traces.find(t => t.prompt_id === pId && t.config_id === cId);
+            match = m.traces.find(t => t.prompt_id === pId && t.config_id === cId);
           } else {
             match = m.traces.find(t => t.prompt_id === pId && t.temp_id === tId);
           }
           if (match) {
-            note = `Exact combo not recorded — switched to recorded run: ${match.prompt_label} · ${match.config_label} · ${match.temp_label}`;
+            note = `Exact combo not recorded — switched to: ${match.prompt_label} · ${match.config_label} · ${match.temp_label}.`;
           }
         }
         if (match) loadManifestTrace(match, note);
       }
 
-      /* ---------- File Import (Button + Drag & Drop) ---------- */
       function loadCustomJsonText(text, fileName) {
         try {
           const parsed = JSON.parse(text);
           renderTrace(parsed, fileName, true);
-          setStatus(`Loaded custom JSON trace "${fileName}" (${parsed.steps.length} steps, validated locally).`, 'notice');
+          setStatus(`Loaded uploaded trace "${fileName}" (${parsed.steps.length} steps, validated locally).`, 'notice');
         } catch (err) {
-          setStatus(`Invalid trace file "${fileName}": ${err.message}`, 'error');
+          setStatus(`Error: invalid trace file "${fileName}" — ${err.message}`, 'error');
         }
       }
 
@@ -2351,16 +1834,14 @@
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => loadCustomJsonText(String(reader.result || ''), file.name);
-        reader.onerror = () => setStatus(`Could not read "${file.name}".`, 'error');
+        reader.onerror = () => setStatus(`Error: could not read "${file.name}".`, 'error');
         reader.readAsText(file);
       }
 
-      /* ---------- Schema Dialog ---------- */
       function openSchemaDialog() {
         const dlg = el('schema-dialog');
         state.lastFocusBeforeDialog = document.activeElement;
-        const obj = state.schemaObj || EMBEDDED_SCHEMA_FALLBACK;
-        el('schema-preview').textContent = JSON.stringify(obj, null, 2);
+        el('schema-preview').textContent = JSON.stringify(state.schemaObj || EMBEDDED_SCHEMA_FALLBACK, null, 2);
         if (typeof dlg.showModal === 'function') dlg.showModal();
         else dlg.setAttribute('open', '');
         el('btn-close-schema').focus();
@@ -2374,31 +1855,27 @@
         }
       }
 
-      /* ---------- Wire Events ---------- */
       el('sel-prompt').addEventListener('change', () => handleBenchChange('prompt'));
       el('sel-config').addEventListener('change', () => handleBenchChange('config'));
       el('sel-temp').addEventListener('change', () => handleBenchChange('temp'));
-
       el('btn-load-file').addEventListener('click', () => el('file-input').click());
       el('file-input').addEventListener('change', e => {
         const f = e.target.files && e.target.files[0];
         if (f) handleFileObject(f);
         e.target.value = '';
       });
-
       el('btn-load-sample').addEventListener('click', async () => {
         if (state.manifest) {
           const def = state.manifest.traces.find(t => t.id === state.manifest.default_trace_id) || state.manifest.traces[0];
-          await loadManifestTrace(def, `Loaded baseline sample trace (${def.path} · Step 1 default).`);
+          await loadManifestTrace(def, `Loaded baseline sample trace (${def.path}, step 1).`);
         } else {
           try {
             const res = await fetch('trace.json', { cache: 'no-store' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            renderTrace(data, 'trace.json', false);
-            setStatus('Loaded baseline sample trace (trace.json · Step 1 default).');
+            renderTrace(await res.json(), 'trace.json', false);
+            setStatus('Loaded baseline sample trace (trace.json, step 1).');
           } catch (err) {
-            setStatus(`Could not load trace.json: ${err.message}`, 'error');
+            setStatus(`Error: could not load trace.json (${err.message}).`, 'error');
           }
         }
       });
@@ -2419,7 +1896,6 @@
       el('schema-dialog').addEventListener('click', e => {
         if (e.target === el('schema-dialog')) closeSchemaDialog();
       });
-
       el('btn-dl-trace').addEventListener('click', () => {
         if (state.trace) downloadJson(state.activeSourceName.split('/').pop() || 'trace.json', state.trace);
       });
@@ -2430,17 +1906,15 @@
       el('btn-modal-dl-schema').addEventListener('click', () => downloadJson('nanoinfer-trace.schema.json', state.schemaObj || EMBEDDED_SCHEMA_FALLBACK));
 
       el('btn-copy-cli').addEventListener('click', async () => {
-        const text = el('cli-command-box').textContent;
         try {
-          await navigator.clipboard.writeText(text);
-          el('copy-status').textContent = 'Copied command to clipboard.';
+          await navigator.clipboard.writeText(el('cli-command-box').textContent);
+          el('copy-status').textContent = 'Copied.';
         } catch {
-          el('copy-status').textContent = 'Select and copy the command manually.';
+          el('copy-status').textContent = 'Copy manually from block above.';
         }
         setTimeout(() => { el('copy-status').textContent = ''; }, 2400);
       });
 
-      // Click on chart jumps to nearest step
       el('entropy-svg').addEventListener('click', e => {
         const g = state.chartGeom;
         if (!g || !state.trace) return;
@@ -2452,28 +1926,16 @@
         selectStep(Math.round(ratio * (g.count - 1)));
       });
 
-      // Keyboard navigation
       document.addEventListener('keydown', e => {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        const dlgOpen = el('schema-dialog').open;
-        if (dlgOpen) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || el('schema-dialog').open) return;
         const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
         if (!state.trace || !state.trace.steps.length) return;
-
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'k') {
-          e.preventDefault();
-          selectStep(state.currentIdx - 1);
-        } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'j') {
-          e.preventDefault();
-          selectStep(state.currentIdx + 1);
-        } else if (e.key === 'Home') {
-          e.preventDefault();
-          selectStep(0);
-        } else if (e.key === 'End') {
-          e.preventDefault();
-          selectStep(state.trace.steps.length - 1);
-        } else if (e.key === 'e' || e.key === 'E' || e.key === 'p' || e.key === 'P') {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); selectStep(state.currentIdx - 1); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); selectStep(state.currentIdx + 1); }
+        else if (e.key === 'Home') { e.preventDefault(); selectStep(0); }
+        else if (e.key === 'End') { e.preventDefault(); selectStep(state.trace.steps.length - 1); }
+        else if (e.key === 'e' || e.key === 'E' || e.key === 'p' || e.key === 'P') {
           e.preventDefault();
           let best = 0;
           state.trace.steps.forEach((s, i) => { if (s.entropy > state.trace.steps[best].entropy) best = i; });
@@ -2481,45 +1943,29 @@
         }
       });
 
-      // Drag and drop JSON anywhere
       let dragDepth = 0;
       window.addEventListener('dragenter', e => {
-        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
-          dragDepth++;
-          el('drop-banner').hidden = false;
-        }
+        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) { dragDepth++; el('drop-banner').hidden = false; }
       });
       window.addEventListener('dragleave', () => {
         dragDepth = Math.max(0, dragDepth - 1);
         if (dragDepth === 0) el('drop-banner').hidden = true;
       });
-      window.addEventListener('dragover', e => {
-        e.preventDefault();
-      });
+      window.addEventListener('dragover', e => e.preventDefault());
       window.addEventListener('drop', e => {
-        e.preventDefault();
-        dragDepth = 0;
-        el('drop-banner').hidden = true;
+        e.preventDefault(); dragDepth = 0; el('drop-banner').hidden = true;
         const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
         if (f) handleFileObject(f);
       });
 
-      // Responsive chart redraw
       if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => drawChart());
-        ro.observe(el('chart-wrap'));
+        new ResizeObserver(() => drawChart()).observe(el('chart-wrap'));
       } else {
         window.addEventListener('resize', drawChart);
       }
 
-      /* ---------- Bootstrap ---------- */
       async function init() {
-        // Load schema in background
-        fetch('schema.json').then(r => r.ok ? r.json() : null).then(s => {
-          if (s) state.schemaObj = s;
-        }).catch(() => {});
-
-        // Load manifest of recorded traces
+        fetch('schema.json').then(r => r.ok ? r.json() : null).then(s => { if (s) state.schemaObj = s; }).catch(() => {});
         try {
           const mRes = await fetch('traces/manifest.json', { cache: 'no-store' });
           if (mRes.ok) state.manifest = await mRes.json();
@@ -2527,21 +1973,18 @@
           state.manifest = null;
         }
         populateBenchOptions();
-
-        // Always load baseline trace.json by default for regression consistency
         if (state.manifest && Array.isArray(state.manifest.traces) && state.manifest.traces.length) {
           const def = state.manifest.traces.find(t => t.id === state.manifest.default_trace_id) || state.manifest.traces[0];
-          await loadManifestTrace(def, `Loaded baseline recorded trace (${def.path} · Legacy v1 · Step 1).`);
+          await loadManifestTrace(def, `Loaded baseline recorded trace (${def.path}, step 1).`);
         } else {
           try {
             const res = await fetch('trace.json', { cache: 'no-store' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            renderTrace(data, 'trace.json', false);
-            setStatus('Loaded baseline recorded trace (trace.json · Legacy v1 · Step 1).');
+            renderTrace(await res.json(), 'trace.json', false);
+            setStatus('Loaded baseline recorded trace (trace.json, step 1).');
           } catch (err) {
-            el('tok-stream').textContent = 'No trace loaded. Use "Load trace.json" above to open a NanoInfer JSON trace file.';
-            setStatus(`Could not fetch trace.json (${err.message}). Open via a local HTTP server or click Load trace.json.`, 'error');
+            el('tok-stream').textContent = 'No trace loaded. Use Load trace above to open a NanoInfer JSON file.';
+            setStatus(`Error: could not fetch trace.json (${err.message}).`, 'error');
           }
         }
       }
