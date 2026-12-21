@@ -600,6 +600,8 @@ struct SampleResult {
     int token = 0;
     float entropy_bits = 0.0f;
     float top1_prob = 0.0f;
+    float sampled_prob = 0.0f;
+    int sampled_rank = 1;
     std::vector<std::pair<int, float>> top5;
 };
 
@@ -608,11 +610,34 @@ inline SampleResult sample_logits(const std::vector<float>& logits, float temp, 
     SampleResult res;
 
     if (temp <= 1e-5f) {
-        int best = static_cast<int>(std::max_element(logits.begin(), logits.end()) - logits.begin());
-        res.token = best;
-        res.entropy_bits = 0.0f;
-        res.top1_prob = 1.0f;
-        res.top5.push_back({best, 1.0f});
+        // Greedy argmax token, while reporting true T=1.0 softmax distribution for honest telemetry
+        std::vector<std::pair<float, int>> items(V);
+        float max_l = -1e30f;
+        for (int i = 0; i < V; ++i) {
+            float v = logits[i];
+            items[i] = {v, i};
+            max_l = std::max(max_l, v);
+        }
+        float sum_e = 0.0f;
+        for (int i = 0; i < V; ++i) {
+            items[i].first = std::exp(items[i].first - max_l);
+            sum_e += items[i].first;
+        }
+        float entropy = 0.0f;
+        float inv_sum = 1.0f / sum_e;
+        for (int i = 0; i < V; ++i) {
+            float p = items[i].first * inv_sum;
+            items[i].first = p;
+            if (p > 1e-12f) entropy -= p * std::log2(p);
+        }
+        std::partial_sort(items.begin(), items.begin() + std::min(5, V), items.end(),
+                          [](const auto& a, const auto& b) { return a.first > b.first; });
+        res.token = items[0].second;
+        res.entropy_bits = entropy;
+        res.top1_prob = items[0].first;
+        res.sampled_prob = items[0].first;
+        res.sampled_rank = 1;
+        for (int i = 0; i < std::min(5, V); ++i) res.top5.push_back({items[i].second, items[i].first});
         return res;
     }
 
@@ -659,10 +684,14 @@ inline SampleResult sample_logits(const std::vector<float>& logits, float temp, 
     float r = dist(rng);
     float acc = 0.0f;
     res.token = items[0].second;
+    res.sampled_prob = items[0].first;
+    res.sampled_rank = 1;
     for (int i = 0; i < keep; ++i) {
         acc += items[i].first;
         if (acc >= r) {
             res.token = items[i].second;
+            res.sampled_prob = items[i].first;
+            res.sampled_rank = i + 1;
             break;
         }
     }

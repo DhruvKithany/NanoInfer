@@ -36,6 +36,8 @@ int main(int argc, char** argv) {
     std::string prompt = "The architecture of modern operating systems";
     std::string json_trace_path;
     std::string dump_logits_prompt;
+    std::string machine_label = "unspecified";
+    std::string model_name = "GPT-2 small (124M)";
     float temp = 0.8f;
     int top_k = 40;
     float top_p = 0.95f;
@@ -66,6 +68,8 @@ int main(int argc, char** argv) {
         else if (arg == "--mem-report") mem_report = true;
         else if (arg == "--json-trace" && i + 1 < argc) json_trace_path = argv[++i];
         else if (arg == "--dump-logits" && i + 1 < argc) dump_logits_prompt = argv[++i];
+        else if (arg == "--machine" && i + 1 < argc) machine_label = argv[++i];
+        else if (arg == "--model-name" && i + 1 < argc) model_name = argv[++i];
     }
 
     GPT2Tokenizer tok;
@@ -158,20 +162,25 @@ int main(int argc, char** argv) {
 
     struct TraceStep {
         std::string token_text;
+        int token_id;
         float entropy;
         float top1;
+        float sampled_p;
+        int sampled_rank;
         std::vector<std::pair<std::string, float>> top5;
     };
     std::vector<TraceStep> trace;
+    int decoded_count = 0;
 
     auto t0 = std::chrono::steady_clock::now();
     for (int s = 0; s < max_tokens; ++s) {
         auto sr = sample_logits(sb.logits, temp, top_k, top_p, min_p, rng);
         std::string piece = tok.decode({sr.token});
         std::cout << piece << std::flush;
+        ++decoded_count;
 
         if (!json_trace_path.empty()) {
-            TraceStep ts{piece, sr.entropy_bits, sr.top1_prob, {}};
+            TraceStep ts{piece, sr.token, sr.entropy_bits, sr.top1_prob, sr.sampled_prob, sr.sampled_rank, {}};
             for (auto& p : sr.top5) ts.top5.push_back({tok.decode({p.first}), p.second});
             trace.push_back(std::move(ts));
         }
@@ -182,23 +191,53 @@ int main(int argc, char** argv) {
         }
     }
     double decode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    double decode_tps = (max_tokens * 1000.0) / std::max(decode_ms, 0.001);
+    double decode_tps = (decoded_count * 1000.0) / std::max(decode_ms, 0.001);
+    double peak_rss_mb = get_peak_rss_bytes() / (1024.0 * 1024.0);
+    int active_threads = (opt_level == 2 ? model.num_threads : 1);
+    std::string kernel_label;
+    if (use_int8 && use_kv_int8) kernel_label = "AVX2 + OpenMP INT8 + KV-INT8";
+    else if (use_int8) kernel_label = "AVX2 + OpenMP INT8 GEMM";
+    else if (opt_level == 2) kernel_label = "AVX2 + OpenMP FP32";
+    else if (opt_level == 1) kernel_label = "AVX2 FMA FP32";
+    else kernel_label = "Scalar FP32";
 
     std::cerr << "\n\n[NanoInfer] Prefill: " << prompt_ids.size() << " tok in " << std::fixed << std::setprecision(1)
-              << prefill_ms << " ms (" << prefill_tps << " tok/s) | Decode: " << max_tokens << " tok in "
+              << prefill_ms << " ms (" << prefill_tps << " tok/s) | Decode: " << decoded_count << " tok in "
               << decode_ms << " ms (" << decode_tps << " tok/s) | Peak RSS: "
-              << (get_peak_rss_bytes() / (1024.0 * 1024.0)) << " MB\n";
+              << peak_rss_mb << " MB\n";
 
     if (!json_trace_path.empty()) {
         std::ofstream jf(json_trace_path);
-        jf << "{\n  \"prompt\": \"" << json_escape(prompt) << "\",\n"
-           << "  \"temp\": " << temp << ", \"top_k\": " << top_k << ", \"top_p\": " << top_p << ", \"min_p\": " << min_p << ",\n"
-           << "  \"prefill_tok_s\": " << prefill_tps << ", \"decode_tok_s\": " << decode_tps << ",\n"
+        float dist_temp = (temp <= 1e-5f) ? 1.0f : temp;
+        jf << "{\n"
+           << "  \"schema_version\": 2,\n"
+           << "  \"mode\": \"recorded\",\n"
+           << "  \"model\": \"" << json_escape(model_name) << "\",\n"
+           << "  \"kernel\": \"" << json_escape(kernel_label) << "\",\n"
+           << "  \"opt_level\": " << opt_level << ",\n"
+           << "  \"use_int8\": " << (use_int8 ? "true" : "false") << ",\n"
+           << "  \"use_kv_int8\": " << (use_kv_int8 ? "true" : "false") << ",\n"
+           << "  \"threads\": " << active_threads << ",\n"
+           << "  \"machine\": \"" << json_escape(machine_label) << "\",\n"
+           << "  \"seed\": " << seed << ",\n"
+           << "  \"prompt\": \"" << json_escape(prompt) << "\",\n"
+           << "  \"prompt_tokens\": " << prompt_ids.size() << ",\n"
+           << "  \"gen_tokens\": " << decoded_count << ",\n"
+           << "  \"temp\": " << temp << ", \"dist_temp\": " << dist_temp
+           << ", \"top_k\": " << top_k << ", \"top_p\": " << top_p << ", \"min_p\": " << min_p << ",\n"
+           << "  \"prefill_ms\": " << prefill_ms << ", \"prefill_tok_s\": " << prefill_tps << ",\n"
+           << "  \"decode_ms\": " << decode_ms << ", \"decode_tok_s\": " << decode_tps << ",\n"
+           << "  \"peak_rss_mb\": " << std::fixed << std::setprecision(2) << peak_rss_mb << ",\n"
+           << std::defaultfloat << std::setprecision(6)
            << "  \"steps\": [\n";
         for (size_t i = 0; i < trace.size(); ++i) {
             jf << "    {\"token\": \"" << json_escape(trace[i].token_text)
-               << "\", \"entropy\": " << trace[i].entropy
-               << ", \"top1\": " << trace[i].top1 << ", \"top5\": [";
+               << "\", \"token_id\": " << trace[i].token_id
+               << ", \"entropy\": " << trace[i].entropy
+               << ", \"top1\": " << trace[i].top1
+               << ", \"sampled_p\": " << trace[i].sampled_p
+               << ", \"sampled_rank\": " << trace[i].sampled_rank
+               << ", \"top5\": [";
             for (size_t j = 0; j < trace[i].top5.size(); ++j) {
                 jf << "{\"tok\":\"" << json_escape(trace[i].top5[j].first) << "\",\"p\":" << trace[i].top5[j].second << "}";
                 if (j + 1 < trace[i].top5.size()) jf << ",";
