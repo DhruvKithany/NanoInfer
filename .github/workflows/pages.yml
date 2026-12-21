@@ -1,0 +1,39 @@
+name: Publish Visualizer to gh-pages
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "visualizer/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "gh-pages"
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stage visualizer root
+        run: |
+          rm -rf /tmp/gh-pages-site
+          mkdir -p /tmp/gh-pages-site
+          cp -r visualizer/. /tmp/gh-pages-site/
+          touch /tmp/gh-pages-site/.nojekyll
+
+      - name: Push visualizer to gh-pages branch
+        run: |
+          cd /tmp/gh-pages-site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(pages): deploy visualizer from ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
