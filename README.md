@@ -28,10 +28,15 @@ ctest --test-dir build --output-on-failure
 # Export real GPT-2 124M weights & tokenizer
 python scripts/export_gpt2.py
 
-# Stream text + export real logit/entropy trace for visualizer/index.html
+# Stream text + export real v2 logit/entropy trace for visualizer/index.html
 ./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin \
   --prompt "The architecture of modern operating systems" --max-tokens 32 \
-  --temp 0.8 --top-k 40 --top-p 0.95 --json-trace visualizer/trace.json
+  --temp 0.8 --top-k 40 --top-p 0.95 --seed 42 --opt 2 --int8 --kv-int8 \
+  --machine "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)" \
+  --json-trace visualizer/trace_custom.json
+
+# Record the curated multi-prompt / multi-config trace library (visualizer/traces/)
+python scripts/record_traces.py
 ```
 
 ## HuggingFace Verification (`tests/verify_hf.py`)
@@ -69,4 +74,5 @@ llama-cli -m gpt2-q8_0.gguf -p "The architecture of modern operating systems" -n
 
 ## Unit Tests & CI
 - `tests/test_ops.cpp`: LayerNorm, numerically stable Softmax, GELU, INT8 quant round-trip bounds, INT8 GEMM cosine similarity (`>0.998`), causal mask + KV-cache equivalence, Top-K/Top-P/Min-P & seeded RNG reproducibility.
+- `tests/test_traces.py`: Regression checks for `visualizer/trace.json` (baseline peak entropy step 24, `H=7.7738`, step 1 sampled `" has"` rank #2 vs Top-1 `" is"`), `visualizer/schema.json`, and every v2 trace in `visualizer/traces/manifest.json`.
 - `.github/workflows/ci.yml`: CMake matrix (`Release`, `Debug`, `ASan+UBSan`).
