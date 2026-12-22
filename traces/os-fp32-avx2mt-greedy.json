@@ -1,0 +1,990 @@
+{
+  "schema_version": 2,
+  "mode": "recorded",
+  "model": "GPT-2 small (124M)",
+  "kernel": "AVX2 + OpenMP FP32",
+  "opt_level": 2,
+  "use_int8": false,
+  "use_kv_int8": false,
+  "threads": 8,
+  "machine": "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)",
+  "seed": 42,
+  "prompt": "The architecture of modern operating systems",
+  "prompt_tokens": 6,
+  "gen_tokens": 32,
+  "temp": 0,
+  "dist_temp": 1,
+  "top_k": 40,
+  "top_p": 0.95,
+  "min_p": 0.05,
+  "prefill_ms": 61.6251,
+  "prefill_tok_s": 97.3629,
+  "decode_ms": 763.455,
+  "decode_tok_s": 41.9147,
+  "peak_rss_mb": 561.81,
+  "steps": [
+    {
+      "token": " is",
+      "token_id": 318,
+      "entropy": 5.43064,
+      "top1": 0.346276,
+      "sampled_p": 0.346276,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " is",
+          "p": 0.346276
+        },
+        {
+          "tok": " has",
+          "p": 0.0945958
+        },
+        {
+          "tok": ",",
+          "p": 0.0621919
+        },
+        {
+          "tok": " and",
+          "p": 0.0593997
+        },
+        {
+          "tok": " can",
+          "p": 0.0215273
+        }
+      ]
+    },
+    {
+      "token": " not",
+      "token_id": 407,
+      "entropy": 8.26441,
+      "top1": 0.0633081,
+      "sampled_p": 0.0633081,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " not",
+          "p": 0.0633081
+        },
+        {
+          "tok": " based",
+          "p": 0.0632395
+        },
+        {
+          "tok": " a",
+          "p": 0.0400826
+        },
+        {
+          "tok": " very",
+          "p": 0.0361211
+        },
+        {
+          "tok": " complex",
+          "p": 0.0188205
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 7.79679,
+      "top1": 0.058391,
+      "sampled_p": 0.058391,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.058391
+        },
+        {
+          "tok": " only",
+          "p": 0.0543418
+        },
+        {
+          "tok": " a",
+          "p": 0.0404951
+        },
+        {
+          "tok": " as",
+          "p": 0.0396585
+        },
+        {
+          "tok": " just",
+          "p": 0.0320636
+        }
+      ]
+    },
+    {
+      "token": " same",
+      "token_id": 976,
+      "entropy": 5.2393,
+      "top1": 0.432019,
+      "sampled_p": 0.432019,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " same",
+          "p": 0.432019
+        },
+        {
+          "tok": " only",
+          "p": 0.132715
+        },
+        {
+          "tok": " most",
+          "p": 0.0301783
+        },
+        {
+          "tok": " result",
+          "p": 0.025844
+        },
+        {
+          "tok": " best",
+          "p": 0.0153436
+        }
+      ]
+    },
+    {
+      "token": " as",
+      "token_id": 355,
+      "entropy": 2.059,
+      "top1": 0.785662,
+      "sampled_p": 0.785662,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " as",
+          "p": 0.785662
+        },
+        {
+          "tok": ".",
+          "p": 0.0399577
+        },
+        {
+          "tok": ",",
+          "p": 0.0241032
+        },
+        {
+          "tok": " in",
+          "p": 0.0152572
+        },
+        {
+          "tok": " thing",
+          "p": 0.0115286
+        }
+      ]
+    },
+    {
+      "token": " that",
+      "token_id": 326,
+      "entropy": 4.69737,
+      "top1": 0.313743,
+      "sampled_p": 0.313743,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " that",
+          "p": 0.313743
+        },
+        {
+          "tok": " the",
+          "p": 0.232043
+        },
+        {
+          "tok": " it",
+          "p": 0.0667921
+        },
+        {
+          "tok": " those",
+          "p": 0.0318517
+        },
+        {
+          "tok": " in",
+          "p": 0.0293177
+        }
+      ]
+    },
+    {
+      "token": " of",
+      "token_id": 286,
+      "entropy": 0.824362,
+      "top1": 0.928391,
+      "sampled_p": 0.928391,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " of",
+          "p": 0.928391
+        },
+        {
+          "tok": " in",
+          "p": 0.0102372
+        },
+        {
+          "tok": " for",
+          "p": 0.00882294
+        },
+        {
+          "tok": " used",
+          "p": 0.00627933
+        },
+        {
+          "tok": " which",
+          "p": 0.00503616
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 7.07033,
+      "top1": 0.195802,
+      "sampled_p": 0.195802,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.195802
+        },
+        {
+          "tok": " a",
+          "p": 0.0991746
+        },
+        {
+          "tok": " modern",
+          "p": 0.0478451
+        },
+        {
+          "tok": " traditional",
+          "p": 0.0419733
+        },
+        {
+          "tok": " computers",
+          "p": 0.0299739
+        }
+      ]
+    },
+    {
+      "token": " past",
+      "token_id": 1613,
+      "entropy": 8.81351,
+      "top1": 0.103639,
+      "sampled_p": 0.103639,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " past",
+          "p": 0.103639
+        },
+        {
+          "tok": " operating",
+          "p": 0.0316285
+        },
+        {
+          "tok": " old",
+          "p": 0.0296891
+        },
+        {
+          "tok": " computer",
+          "p": 0.0290711
+        },
+        {
+          "tok": " previous",
+          "p": 0.02727
+        }
+      ]
+    },
+    {
+      "token": ".",
+      "token_id": 13,
+      "entropy": 3.36469,
+      "top1": 0.481059,
+      "sampled_p": 0.481059,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": ".",
+          "p": 0.481059
+        },
+        {
+          "tok": ",",
+          "p": 0.225778
+        },
+        {
+          "tok": ";",
+          "p": 0.0362487
+        },
+        {
+          "tok": ",\"",
+          "p": 0.0260127
+        },
+        {
+          "tok": " and",
+          "p": 0.0203857
+        }
+      ]
+    },
+    {
+      "token": " The",
+      "token_id": 383,
+      "entropy": 7.01968,
+      "top1": 0.12809,
+      "sampled_p": 0.12809,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " The",
+          "p": 0.12809
+        },
+        {
+          "tok": "\n",
+          "p": 0.0846521
+        },
+        {
+          "tok": " It",
+          "p": 0.0680095
+        },
+        {
+          "tok": " In",
+          "p": 0.0543014
+        },
+        {
+          "tok": " There",
+          "p": 0.0257388
+        }
+      ]
+    },
+    {
+      "token": " architecture",
+      "token_id": 10959,
+      "entropy": 9.97585,
+      "top1": 0.0344944,
+      "sampled_p": 0.0344944,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " architecture",
+          "p": 0.0344944
+        },
+        {
+          "tok": " modern",
+          "p": 0.0240389
+        },
+        {
+          "tok": " most",
+          "p": 0.0209582
+        },
+        {
+          "tok": " operating",
+          "p": 0.0193958
+        },
+        {
+          "tok": " current",
+          "p": 0.0126017
+        }
+      ]
+    },
+    {
+      "token": " of",
+      "token_id": 286,
+      "entropy": 2.5618,
+      "top1": 0.74262,
+      "sampled_p": 0.74262,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " of",
+          "p": 0.74262
+        },
+        {
+          "tok": " is",
+          "p": 0.060593
+        },
+        {
+          "tok": " that",
+          "p": 0.01844
+        },
+        {
+          "tok": " has",
+          "p": 0.0155083
+        },
+        {
+          "tok": " and",
+          "p": 0.0114975
+        }
+      ]
+    },
+    {
+      "token": " modern",
+      "token_id": 3660,
+      "entropy": 4.54156,
+      "top1": 0.503488,
+      "sampled_p": 0.503488,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " modern",
+          "p": 0.503488
+        },
+        {
+          "tok": " the",
+          "p": 0.0836605
+        },
+        {
+          "tok": " operating",
+          "p": 0.0409006
+        },
+        {
+          "tok": " today",
+          "p": 0.023177
+        },
+        {
+          "tok": " computers",
+          "p": 0.0185825
+        }
+      ]
+    },
+    {
+      "token": " operating",
+      "token_id": 5361,
+      "entropy": 2.43839,
+      "top1": 0.753634,
+      "sampled_p": 0.753634,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " operating",
+          "p": 0.753634
+        },
+        {
+          "tok": " systems",
+          "p": 0.0516691
+        },
+        {
+          "tok": " computing",
+          "p": 0.0166265
+        },
+        {
+          "tok": " software",
+          "p": 0.0159588
+        },
+        {
+          "tok": " computers",
+          "p": 0.0143461
+        }
+      ]
+    },
+    {
+      "token": " systems",
+      "token_id": 3341,
+      "entropy": 0.220536,
+      "top1": 0.971751,
+      "sampled_p": 0.971751,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " systems",
+          "p": 0.971751
+        },
+        {
+          "tok": " system",
+          "p": 0.0252918
+        },
+        {
+          "tok": " platforms",
+          "p": 0.000224865
+        },
+        {
+          "tok": " processes",
+          "p": 0.00021632
+        },
+        {
+          "tok": " environments",
+          "p": 0.000200027
+        }
+      ]
+    },
+    {
+      "token": " is",
+      "token_id": 318,
+      "entropy": 3.48535,
+      "top1": 0.635484,
+      "sampled_p": 0.635484,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " is",
+          "p": 0.635484
+        },
+        {
+          "tok": " has",
+          "p": 0.0613809
+        },
+        {
+          "tok": ",",
+          "p": 0.0205966
+        },
+        {
+          "tok": " was",
+          "p": 0.0193396
+        },
+        {
+          "tok": " can",
+          "p": 0.0189401
+        }
+      ]
+    },
+    {
+      "token": " not",
+      "token_id": 407,
+      "entropy": 5.3152,
+      "top1": 0.422009,
+      "sampled_p": 0.422009,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " not",
+          "p": 0.422009
+        },
+        {
+          "tok": " different",
+          "p": 0.0645278
+        },
+        {
+          "tok": " the",
+          "p": 0.0385298
+        },
+        {
+          "tok": " a",
+          "p": 0.0376468
+        },
+        {
+          "tok": " much",
+          "p": 0.0223684
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 3.44812,
+      "top1": 0.666425,
+      "sampled_p": 0.666425,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.666425
+        },
+        {
+          "tok": " as",
+          "p": 0.0296057
+        },
+        {
+          "tok": " a",
+          "p": 0.0274832
+        },
+        {
+          "tok": " that",
+          "p": 0.0242242
+        },
+        {
+          "tok": " identical",
+          "p": 0.0133931
+        }
+      ]
+    },
+    {
+      "token": " same",
+      "token_id": 976,
+      "entropy": 0.111563,
+      "top1": 0.993626,
+      "sampled_p": 0.993626,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " same",
+          "p": 0.993626
+        },
+        {
+          "tok": " architecture",
+          "p": 0.000461906
+        },
+        {
+          "tok": " way",
+          "p": 0.00040297
+        },
+        {
+          "tok": " exact",
+          "p": 0.000321623
+        },
+        {
+          "tok": " one",
+          "p": 0.000219042
+        }
+      ]
+    },
+    {
+      "token": " as",
+      "token_id": 355,
+      "entropy": 0.495281,
+      "top1": 0.964031,
+      "sampled_p": 0.964031,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " as",
+          "p": 0.964031
+        },
+        {
+          "tok": ".",
+          "p": 0.00300276
+        },
+        {
+          "tok": ",",
+          "p": 0.00255028
+        },
+        {
+          "tok": " in",
+          "p": 0.00213443
+        },
+        {
+          "tok": " architecture",
+          "p": 0.00184081
+        }
+      ]
+    },
+    {
+      "token": " that",
+      "token_id": 326,
+      "entropy": 0.636676,
+      "top1": 0.928498,
+      "sampled_p": 0.928498,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " that",
+          "p": 0.928498
+        },
+        {
+          "tok": " the",
+          "p": 0.0409527
+        },
+        {
+          "tok": " those",
+          "p": 0.0107266
+        },
+        {
+          "tok": " a",
+          "p": 0.00219893
+        },
+        {
+          "tok": " what",
+          "p": 0.00154437
+        }
+      ]
+    },
+    {
+      "token": " of",
+      "token_id": 286,
+      "entropy": 0.0115721,
+      "top1": 0.999346,
+      "sampled_p": 0.999346,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " of",
+          "p": 0.999346
+        },
+        {
+          "tok": " for",
+          "p": 6.40673e-05
+        },
+        {
+          "tok": ",",
+          "p": 6.14393e-05
+        },
+        {
+          "tok": " that",
+          "p": 5.94029e-05
+        },
+        {
+          "tok": " which",
+          "p": 5.78138e-05
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 0.0557187,
+      "top1": 0.996601,
+      "sampled_p": 0.996601,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.996601
+        },
+        {
+          "tok": " a",
+          "p": 0.000596995
+        },
+        {
+          "tok": " today",
+          "p": 0.000527925
+        },
+        {
+          "tok": " modern",
+          "p": 0.000201875
+        },
+        {
+          "tok": " that",
+          "p": 0.000103053
+        }
+      ]
+    },
+    {
+      "token": " past",
+      "token_id": 1613,
+      "entropy": 0.335394,
+      "top1": 0.971546,
+      "sampled_p": 0.971546,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " past",
+          "p": 0.971546
+        },
+        {
+          "tok": " old",
+          "p": 0.00530534
+        },
+        {
+          "tok": " present",
+          "p": 0.00487139
+        },
+        {
+          "tok": " future",
+          "p": 0.00314127
+        },
+        {
+          "tok": " previous",
+          "p": 0.00300895
+        }
+      ]
+    },
+    {
+      "token": ".",
+      "token_id": 13,
+      "entropy": 0.965233,
+      "top1": 0.917291,
+      "sampled_p": 0.917291,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": ".",
+          "p": 0.917291
+        },
+        {
+          "tok": ",",
+          "p": 0.0167705
+        },
+        {
+          "tok": ".\"",
+          "p": 0.0153085
+        },
+        {
+          "tok": ";",
+          "p": 0.00571556
+        },
+        {
+          "tok": "\n",
+          "p": 0.00298453
+        }
+      ]
+    },
+    {
+      "token": "\n",
+      "token_id": 198,
+      "entropy": 6.44801,
+      "top1": 0.322387,
+      "sampled_p": 0.322387,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "\n",
+          "p": 0.322387
+        },
+        {
+          "tok": " The",
+          "p": 0.158944
+        },
+        {
+          "tok": " In",
+          "p": 0.0178262
+        },
+        {
+          "tok": " It",
+          "p": 0.0134852
+        },
+        {
+          "tok": "<|endoftext|>",
+          "p": 0.011645
+        }
+      ]
+    },
+    {
+      "token": "\n",
+      "token_id": 198,
+      "entropy": 0.0132743,
+      "top1": 0.999384,
+      "sampled_p": 0.999384,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "\n",
+          "p": 0.999384
+        },
+        {
+          "tok": "The",
+          "p": 4.16668e-05
+        },
+        {
+          "tok": "<|endoftext|>",
+          "p": 4.10596e-05
+        },
+        {
+          "tok": ".",
+          "p": 2.27772e-05
+        },
+        {
+          "tok": "\"",
+          "p": 1.7791e-05
+        }
+      ]
+    },
+    {
+      "token": "The",
+      "token_id": 464,
+      "entropy": 8.72381,
+      "top1": 0.102766,
+      "sampled_p": 0.102766,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "The",
+          "p": 0.102766
+        },
+        {
+          "tok": "In",
+          "p": 0.039051
+        },
+        {
+          "tok": "This",
+          "p": 0.0204295
+        },
+        {
+          "tok": "There",
+          "p": 0.0196211
+        },
+        {
+          "tok": "It",
+          "p": 0.0190802
+        }
+      ]
+    },
+    {
+      "token": " architecture",
+      "token_id": 10959,
+      "entropy": 10.6144,
+      "top1": 0.0691452,
+      "sampled_p": 0.0691452,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " architecture",
+          "p": 0.0691452
+        },
+        {
+          "tok": " most",
+          "p": 0.0140936
+        },
+        {
+          "tok": " current",
+          "p": 0.0131206
+        },
+        {
+          "tok": " operating",
+          "p": 0.0122482
+        },
+        {
+          "tok": " first",
+          "p": 0.0109539
+        }
+      ]
+    },
+    {
+      "token": " of",
+      "token_id": 286,
+      "entropy": 0.235961,
+      "top1": 0.985532,
+      "sampled_p": 0.985532,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " of",
+          "p": 0.985532
+        },
+        {
+          "tok": " is",
+          "p": 0.00191426
+        },
+        {
+          "tok": " and",
+          "p": 0.00140072
+        },
+        {
+          "tok": " that",
+          "p": 0.000724954
+        },
+        {
+          "tok": ",",
+          "p": 0.000480036
+        }
+      ]
+    },
+    {
+      "token": " modern",
+      "token_id": 3660,
+      "entropy": 0.30889,
+      "top1": 0.978364,
+      "sampled_p": 0.978364,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " modern",
+          "p": 0.978364
+        },
+        {
+          "tok": " contemporary",
+          "p": 0.00228217
+        },
+        {
+          "tok": " today",
+          "p": 0.00212276
+        },
+        {
+          "tok": " the",
+          "p": 0.00204599
+        },
+        {
+          "tok": " operating",
+          "p": 0.00116938
+        }
+      ]
+    }
+  ],
+  "id": "os-fp32-avx2mt-greedy",
+  "recorded_at": "2026-12-21T00:26:09Z",
+  "command": "./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin --prompt \"The architecture of modern operating systems\" --max-tokens 32 --temp 0.0 --top-k 40 --top-p 0.95 --min-p 0.05 --seed 42 --opt 2 --json-trace visualizer/traces/os-fp32-avx2mt-greedy.json"
+}

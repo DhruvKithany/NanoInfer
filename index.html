@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NanoInfer — Recorded GPT-2 124M Signal Instrument</title>
+  <meta name="description" content="Offline recorded-trace signal instrument for the NanoInfer C++20 GPT-2 124M runtime. Single-accent hierarchy: amber sampled, lavender Top-1, entropy ramp underlines and stacked signal charts.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 fill=%22%230B0910%22/><path d=%22M18 48V16l28 32V16%22 fill=%22none%22 stroke=%22%23F0A830%22 stroke-width=%225%22 stroke-linecap=%22square%22/></svg>">
+  <style>
+    :root {
+      --bg: #0B0910;
+      --panel: #14101E;
+      --rule: #2A2438;
+      --ink: #F4EDE1;
+      --muted: #A8A0B8;
+
+      /* One accent meaning per color */
+      --amber: #F0A830;     /* sampled token ONLY */
+      --lavender: #A78BFA;  /* Top-1 candidate ONLY */
+      --other: #4A4364;     /* Top-5 non-sampled, non-Top-1 */
+      --tail: #2E2A3D;      /* >Top-5 tail mass */
+
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+      --max-w: 1440px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      overflow-x: clip;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--lavender);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      z-index: 200;
+      padding: 8px 14px;
+      background: var(--ink);
+      color: var(--bg);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .skip-link:focus { left: 12px; }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 40px;
+    }
+    @media (max-width: 760px) {
+      .container { padding: 0 18px; }
+    }
+
+    .label {
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ---------- Header (56px, single line, recorded badge once) ---------- */
+    .site-head {
+      height: 56px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--bg);
+    }
+    .head-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      min-width: 0;
+    }
+    .wordmark {
+      font-family: var(--serif);
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .head-tag {
+      font-family: var(--sans);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .head-nav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-shrink: 0;
+    }
+    .head-nav a {
+      font-family: var(--sans);
+      font-size: 13px;
+      color: var(--muted);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .head-nav a:hover { color: var(--ink); }
+    @media (max-width: 600px) {
+      .site-head { height: auto; }
+      .head-inner { padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; gap: 10px 16px; }
+      .head-nav { gap: 16px; }
+    }
+
+    /* ---------- Controls Row: SINGLE selector + status pill + 36px buttons ---------- */
+    .controls-bar {
+      border-bottom: 1px solid var(--rule);
+      padding: 14px 0;
+    }
+    .controls-inner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .trace-select-wrap {
+      flex: 1 1 360px;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .trace-select-wrap label {
+      flex-shrink: 0;
+    }
+    .trace-select {
+      width: 100%;
+      max-width: 560px;
+      height: 36px;
+      padding: 0 32px 0 12px;
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--ink);
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      cursor: pointer;
+      appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position: calc(100% - 14px) 15px, calc(100% - 9px) 15px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+    }
+    .trace-select:hover { border-color: var(--lavender); }
+    .trace-select option { background: var(--panel); color: var(--ink); }
+
+    .status-pill {
+      height: 36px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .status-pill.is-error {
+      color: var(--ink);
+      border-color: var(--amber);
+    }
+
+    .ctrl-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    @media (max-width: 820px) {
+      .trace-select-wrap { flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+      .trace-select { max-width: none; font-size: 13px; }
+      .ctrl-actions { margin-left: 0; }
+    }
+    .btn {
+      height: 36px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .btn:hover:not(:disabled):not([aria-disabled="true"]) {
+      border-color: var(--lavender);
+    }
+    .btn:disabled, .btn[aria-disabled="true"] {
+      color: #5E566E;
+      cursor: not-allowed;
+    }
+    .btn-ghost {
+      background: transparent;
+    }
+    .file-input-hidden { display: none; }
+
+    /* Drag-and-drop overlay */
+    .drop-banner {
+      position: fixed;
+      inset: 20px;
+      z-index: 150;
+      display: grid;
+      place-items: center;
+      background: rgba(11, 9, 16, 0.94);
+      border: 2px dashed var(--lavender);
+      font-family: var(--serif);
+      font-size: 28px;
+      color: var(--ink);
+      pointer-events: none;
+    }
+
+    /* ---------- Main 12-Col Grid (7 / 5) ---------- */
+    .section {
+      padding: 56px 0 0;
+    }
+    .section-spaced {
+      margin-top: 72px;
+      padding-top: 40px;
+      border-top: 1px solid var(--rule);
+    }
+    @media (max-width: 760px) {
+      .section { padding-top: 32px; }
+      .section-spaced { margin-top: 48px; padding-top: 28px; }
+    }
+
+    .sec-heading {
+      font-family: var(--serif);
+      font-size: 28px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      margin: 0 0 18px;
+      line-height: 1.2;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 36px 40px;
+      align-items: start;
+      width: 100%;
+    }
+    .col-stream { grid-column: span 7; min-width: 0; }
+    .col-dist {
+      grid-column: span 5;
+      min-width: 0;
+      position: sticky;
+      top: 24px;
+      align-self: start;
+    }
+    @media (max-width: 1020px) {
+      .main-grid { grid-template-columns: minmax(0, 1fr); gap: 28px 0; }
+      .col-stream, .col-dist { grid-column: 1 / -1; }
+      .col-dist { position: static; }
+    }
+
+    /* ---------- Token Stream (44px / 1.5 serif, underline 3px offset 6, selected 5px amber + caret) ---------- */
+    .prompt-row {
+      margin: 0 0 22px;
+    }
+    .prompt-row .label { display: block; margin-bottom: 6px; }
+    .prompt-text {
+      font-family: var(--serif);
+      font-size: 20px;
+      line-height: 1.45;
+      color: var(--muted);
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tok-stream {
+      font-family: var(--serif);
+      font-size: clamp(26px, 3.05vw, 44px);
+      line-height: 1.5;
+      color: var(--ink);
+      letter-spacing: -0.012em;
+      margin: 0;
+    }
+    .tok-btn {
+      --ul: #2E2A3D;
+      position: relative;
+      display: inline;
+      padding: 0 0 6px;
+      margin: 0;
+      background: none;
+      border: none;
+      border-bottom: 3px solid var(--ul);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: inherit;
+      line-height: 1.25;
+      cursor: pointer;
+      vertical-align: baseline;
+    }
+    .tok-btn.is-spaced { margin-left: 0.24em; }
+    .tok-btn.is-special {
+      font-family: var(--mono);
+      font-size: 0.44em;
+      vertical-align: 0.16em;
+      padding: 0 3px 5px;
+      color: var(--muted);
+      margin-left: 0.14em;
+      margin-right: 0.14em;
+    }
+    .tok-btn:hover { color: #FFFFFF; }
+    .tok-btn.is-active {
+      color: #FFFFFF;
+      border-bottom: 5px solid var(--amber);
+    }
+    .tok-btn.is-active::after {
+      content: "";
+      display: inline-block;
+      width: 2px;
+      height: 0.88em;
+      background: var(--amber);
+      vertical-align: -0.08em;
+      margin-left: 2px;
+    }
+
+    .stepper-row {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      flex-wrap: wrap;
+    }
+    .stepper-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-readout {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+    .entropy-key {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .entropy-ramp-bar {
+      width: 72px;
+      height: 3px;
+      background: linear-gradient(90deg, #2E2A3D 0%, #8B6DF0 50%, #C25DA3 100%);
+      display: inline-block;
+    }
+
+    /* ---------- Compact 32-Cell Tick Strip (replaces redundant 32-row list!) ---------- */
+    .tick-strip-block {
+      margin-top: 28px;
+    }
+    .tick-strip-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .tick-strip {
+      display: grid;
+      gap: 3px;
+      align-items: end;
+      height: 48px;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 3px;
+      width: 100%;
+      min-width: 0;
+    }
+    .tick-cell {
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: flex-end;
+      cursor: pointer;
+      position: relative;
+    }
+    .tick-bar {
+      width: 100%;
+      height: var(--h, 20%);
+      min-height: 4px;
+      background: var(--c, #4A4364);
+      display: block;
+    }
+    .tick-cell.is-off-top1 .tick-bar {
+      box-shadow: inset 0 -2px 0 var(--amber);
+    }
+    .tick-cell.is-active {
+      outline: none;
+    }
+    .tick-cell.is-active .tick-bar {
+      background: var(--amber);
+      box-shadow: none;
+    }
+    .tick-cell:hover .tick-bar { opacity: 0.85; }
+    .tick-axis {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------- Sticky Right Distribution Panel (#14101E) ---------- */
+    .dist-panel {
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      padding: 24px;
+    }
+    @media (max-width: 600px) {
+      .dist-panel { padding: 16px 14px; max-width: 100%; min-width: 0; }
+      .tick-strip { gap: 2px; }
+      .bar-row, .bar-scale { grid-template-columns: 26px 82px minmax(0, 1fr) 46px; gap: 8px; font-size: 12px; }
+      .dist-sum { white-space: normal; }
+      .compare-meta { white-space: normal; }
+      .btn { padding: 0 11px; }
+    }
+    .dist-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+      margin-bottom: 18px;
+    }
+    .dist-step-title {
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 500;
+      margin: 0;
+      color: var(--ink);
+      line-height: 1.1;
+    }
+    .dist-entropy {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 440px) {
+      .compare-grid { grid-template-columns: 1fr; gap: 12px; }
+    }
+    .compare-cell {
+      padding-left: 12px;
+      border-left: 3px solid var(--rule);
+      min-width: 0;
+    }
+    .compare-cell.is-sampled { border-left-color: var(--amber); }
+    .compare-cell.is-top1 { border-left-color: var(--lavender); }
+    .compare-tok {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 4px 0 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .compare-cell.is-sampled .compare-tok { color: var(--amber); }
+    .compare-cell.is-top1 .compare-tok { color: var(--lavender); }
+    .compare-meta {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .dist-note {
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0 0 18px;
+      line-height: 1.45;
+    }
+
+    .bar-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 32px minmax(88px, 128px) minmax(0, 1fr) 54px;
+      gap: 10px;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-rank { color: var(--muted); white-space: nowrap; }
+    .bar-row.is-sampled .bar-rank { color: var(--amber); font-weight: 600; }
+    .bar-row.is-top1:not(.is-sampled) .bar-rank { color: var(--lavender); }
+    .bar-tok {
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-track {
+      height: 12px;
+      background: var(--bg);
+      position: relative;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--other);
+    }
+    .bar-row.is-top1 .bar-fill { background: var(--lavender); }
+    .bar-row.is-sampled .bar-fill { background: var(--amber); }
+    .bar-row.is-tail .bar-fill { background: var(--tail); }
+    .bar-pct {
+      text-align: right;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .bar-row.is-tail {
+      padding-top: 10px;
+      margin-top: 2px;
+      border-top: 1px solid var(--rule);
+    }
+    .bar-outside {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--amber);
+      background: var(--bg);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--amber);
+    }
+    .bar-scale {
+      display: grid;
+      grid-template-columns: 32px minmax(88px, 128px) minmax(0, 1fr) 54px;
+      gap: 10px;
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .bar-scale-ticks {
+      display: flex;
+      justify-content: space-between;
+    }
+    .dist-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .leg-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      vertical-align: -1px;
+      margin-right: 6px;
+    }
+    .dist-sum {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Stacked 120px Signal Charts (Shared X + Amber Rule) ---------- */
+    .signal-charts-wrap {
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      padding: 20px 24px 18px;
+      cursor: crosshair;
+    }
+    @media (max-width: 600px) {
+      .signal-charts-wrap { padding: 14px 12px; }
+    }
+    .signal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px 24px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .signal-header .sec-heading { margin-bottom: 0; }
+    .signal-cursor {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #signal-svg {
+      display: block;
+      width: 100%;
+      height: 320px;
+    }
+
+    /* ---------- Benchmarks: 32px Mono Leads + ONE 4-Col Table + Collapsed Disclosure ---------- */
+    .lead-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px 36px;
+      margin-bottom: 32px;
+    }
+    @media (max-width: 780px) {
+      .lead-metrics { grid-template-columns: 1fr; gap: 18px; }
+    }
+    .lead-item {
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      min-width: 0;
+    }
+    .lead-val {
+      font-family: var(--mono);
+      font-size: 32px;
+      font-weight: 500;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+      margin: 6px 0 4px;
+    }
+    .lead-sub {
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .bench-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bench-table th, .bench-table td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
+    }
+    .bench-table th {
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .bench-table th.num, .bench-table td.num {
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    .bench-table tr.is-matched td {
+      background: var(--panel);
+      color: var(--ink);
+    }
+    .bench-table tr.is-matched td:first-child {
+      box-shadow: inset 3px 0 0 var(--lavender);
+    }
+    .cfg-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--lavender);
+      margin-left: 8px;
+    }
+    @media (max-width: 600px) {
+      .bench-table thead { display: none; }
+      .bench-table, .bench-table tbody, .bench-table tr, .bench-table td { display: block; width: 100%; }
+      .bench-table tr { padding: 12px 8px; border-bottom: 1px solid var(--rule); }
+      .bench-table td { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: none; }
+      .bench-table td:first-child { display: block; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+      .bench-table td::before {
+        content: attr(data-label);
+        font-family: var(--sans);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .bench-table td:first-child::before { content: none; }
+    }
+
+    details.recon-details {
+      margin-top: 22px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    details.recon-details summary {
+      padding: 14px 0;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    details.recon-details summary::-webkit-details-marker { display: none; }
+    details.recon-details summary::after {
+      content: "+";
+      font-family: var(--mono);
+      font-size: 16px;
+      color: var(--muted);
+    }
+    details.recon-details[open] summary::after { content: "−"; }
+    .recon-body {
+      padding: 0 0 20px;
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px 32px;
+    }
+    @media (max-width: 780px) {
+      .recon-body { grid-template-columns: 1fr; }
+    }
+    .recon-body p { margin: 0; }
+    .recon-body code, .recon-body .mono {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .recon-body strong { color: var(--ink); font-weight: 600; }
+
+    /* ---------- Record CLI (pre-wrap, zero overflow) ---------- */
+    .cli-pre {
+      margin: 0 0 14px;
+      padding: 16px 18px;
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .cli-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .copy-msg {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+
+    /* ---------- Single-Line Footer (no duplicate nav) ---------- */
+    .site-foot {
+      margin-top: 72px;
+      border-top: 1px solid var(--rule);
+      padding: 20px 0 32px;
+      font-family: var(--sans);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    @media (max-width: 760px) { .site-foot { margin-top: 48px; } }
+
+    /* ---------- Schema Dialog ---------- */
+    dialog.schema-dialog {
+      width: min(720px, calc(100vw - 24px));
+      max-height: calc(100vh - 32px);
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      padding: 0;
+    }
+    dialog.schema-dialog::backdrop {
+      background: rgba(8, 6, 12, 0.84);
+    }
+    .dlg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .dlg-title {
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 500;
+      margin: 0;
+    }
+    .dlg-body {
+      padding: 18px 20px 22px;
+      overflow-y: auto;
+      max-height: calc(100vh - 120px);
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .dlg-body code { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+    .dlg-pre {
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ink);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-height: 300px;
+      overflow-y: auto;
+      margin: 12px 0 0;
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to token stream</a>
+  <div id="drop-banner" class="drop-banner" hidden>Drop a NanoInfer JSON trace file to inspect</div>
+
+  <header class="site-head" role="banner">
+    <div class="container head-inner">
+      <div class="brand">
+        <a href="#top" class="wordmark" id="top">NanoInfer</a>
+        <span class="head-tag">Recorded</span>
+      </div>
+      <nav class="head-nav" aria-label="Primary">
+        <a href="https://dhruvkithany.github.io/lab/" target="_blank" rel="noopener noreferrer">The Lab</a>
+        <a href="https://dhruvkithany.github.io/nanoinfer.html" target="_blank" rel="noopener noreferrer">Case study</a>
+        <a href="https://github.com/DhruvKithany/NanoInfer" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="controls-bar" aria-label="Trace selection">
+    <div class="container controls-inner">
+      <div class="trace-select-wrap">
+        <label for="sel-trace" class="label">Trace</label>
+        <select id="sel-trace" class="trace-select" aria-describedby="status-pill"></select>
+      </div>
+      <span id="status-pill" class="status-pill" role="status" aria-live="polite">Loading…</span>
+      <div class="ctrl-actions">
+        <input type="file" id="file-input" class="file-input-hidden" accept=".json,application/json" aria-label="Load custom JSON trace file">
+        <button type="button" class="btn" id="btn-load">Load JSON</button>
+        <button type="button" class="btn btn-ghost" id="btn-sample">Sample</button>
+        <button type="button" class="btn btn-ghost" id="btn-schema">Schema</button>
+      </div>
+    </div>
+  </section>
+
+  <main id="main-content" class="container">
+    <!-- 7 / 5 Main Signal Grid -->
+    <section class="section" aria-label="Token stream and active step distribution">
+      <div class="main-grid">
+        <div class="col-stream">
+          <div class="prompt-row">
+            <span class="label" id="prompt-label">Prompt</span>
+            <p class="prompt-text" id="prompt-text">Loading…</p>
+          </div>
+
+          <div class="tok-stream" id="tok-stream" role="group" aria-label="Decoded tokens. Click any token to inspect its distribution."></div>
+
+          <div class="stepper-row">
+            <div class="stepper-btns" role="group" aria-label="Step navigation">
+              <button type="button" class="btn" id="btn-first">First</button>
+              <button type="button" class="btn" id="btn-prev">Prev</button>
+              <span class="step-readout" id="step-readout" aria-live="polite">Step — / —</span>
+              <button type="button" class="btn" id="btn-next">Next</button>
+              <button type="button" class="btn" id="btn-peak">Peak</button>
+            </div>
+            <div class="entropy-key" aria-label="Entropy underline scale">
+              <span class="label">0</span>
+              <span class="entropy-ramp-bar" aria-hidden="true"></span>
+              <span class="label" id="ramp-max-lbl">8 bits</span>
+            </div>
+          </div>
+
+          <!-- Compact 32-Cell Tick Strip (height = entropy) -->
+          <div class="tick-strip-block" aria-label="Entropy tick strip across all decode steps">
+            <div class="tick-strip-head">
+              <span class="label">Step entropy strip (click to jump)</span>
+              <span class="label" id="strip-summary">—</span>
+            </div>
+            <div class="tick-strip" id="tick-strip" role="group" aria-label="Decode step entropy ticks"></div>
+            <div class="tick-axis" aria-hidden="true">
+              <span>1</span>
+              <span id="tick-mid">—</span>
+              <span id="tick-end">—</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="col-dist" aria-label="Selected step probability distribution">
+          <div class="dist-panel">
+            <div class="dist-top">
+              <h2 class="dist-step-title" id="dist-title">Step —</h2>
+              <span class="dist-entropy" id="dist-entropy">H = — b</span>
+            </div>
+
+            <div class="compare-grid">
+              <div class="compare-cell is-sampled">
+                <span class="label">Sampled</span>
+                <div class="compare-tok" id="m-samp-tok">—</div>
+                <div class="compare-meta" id="m-samp-meta">—</div>
+              </div>
+              <div class="compare-cell is-top1">
+                <span class="label">Top-1</span>
+                <div class="compare-tok" id="m-top1-tok">—</div>
+                <div class="compare-meta" id="m-top1-meta">—</div>
+              </div>
+            </div>
+
+            <p class="dist-note" id="dist-note">—</p>
+
+            <div class="bar-rows" id="bar-rows" role="list" aria-label="Top-5 candidate probabilities and tail mass"></div>
+            <div class="bar-outside" id="bar-outside" hidden></div>
+
+            <div class="bar-scale" aria-hidden="true">
+              <span></span><span></span>
+              <div class="bar-scale-ticks"><span>0%</span><span>50%</span><span>100%</span></div>
+              <span></span>
+            </div>
+
+            <div class="dist-legend" aria-hidden="true">
+              <span><span class="leg-dot" style="background:var(--amber);"></span>Sampled</span>
+              <span><span class="leg-dot" style="background:var(--lavender);"></span>Top-1</span>
+              <span><span class="leg-dot" style="background:var(--other);"></span>Other</span>
+              <span><span class="leg-dot" style="background:var(--tail);"></span>Tail</span>
+            </div>
+
+            <div class="dist-sum" id="dist-sum">—</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Stacked 120px Signal Charts (Shared X, Vertical Amber Rule) -->
+    <section class="section-spaced" aria-labelledby="signal-title">
+      <div class="signal-header">
+        <h2 class="sec-heading" id="signal-title">Entropy and Top-1 signal</h2>
+        <span class="signal-cursor" id="signal-cursor">—</span>
+      </div>
+      <div class="signal-charts-wrap" id="chart-wrap">
+        <svg id="signal-svg" role="img" aria-label="Two stacked charts sharing decode steps on the horizontal axis: Shannon entropy in bits above, Top-1 probability in percent below"></svg>
+      </div>
+    </section>
+
+    <!-- Benchmarks: 32px Mono Leads + ONE 4-Col Table + Collapsed Reconciliation -->
+    <section class="section-spaced" aria-labelledby="bench-title">
+      <h2 class="sec-heading" id="bench-title">Benchmarks</h2>
+
+      <div class="lead-metrics">
+        <div class="lead-item">
+          <span class="label">Decode · INT8 + KV-INT8</span>
+          <div class="lead-val">62.09 tok/s</div>
+          <p class="lead-sub">5.23&times; vs 11.88 scalar FP32 (24+24 greedy)</p>
+        </div>
+        <div class="lead-item">
+          <span class="label">Peak RSS · INT8 + KV-INT8</span>
+          <div class="lead-val">626.7 MB</div>
+          <p class="lead-sub">vs 679.6 MB INT8 GEMM (FP32 trace: 561.8 MB)</p>
+        </div>
+        <div class="lead-item">
+          <span class="label">PPL delta · INT8 + KV-INT8</span>
+          <div class="lead-val">+40.54</div>
+          <p class="lead-sub">147.02 vs 106.48 FP32 (WikiText-2, N=15)</p>
+        </div>
+      </div>
+
+      <table class="bench-table" aria-label="Core i9-12900H 24-token prefill plus 24-token greedy decode reference benchmarks">
+        <thead>
+          <tr>
+            <th>Configuration</th>
+            <th class="num">Prefill (tok/s)</th>
+            <th class="num">Decode (tok/s)</th>
+            <th class="num">Peak RSS</th>
+          </tr>
+        </thead>
+        <tbody id="bench-body"></tbody>
+      </table>
+
+      <details class="recon-details" id="recon-details">
+        <summary>Reconciliation notes: active trace vs 24+24 greedy reference</summary>
+        <div class="recon-body" id="recon-body"></div>
+      </details>
+    </section>
+
+    <!-- Record CLI -->
+    <section class="section-spaced" aria-labelledby="record-title">
+      <h2 class="sec-heading" id="record-title">Record</h2>
+      <pre class="cli-pre" id="cli-pre"></pre>
+      <div class="cli-btns">
+        <button type="button" class="btn" id="btn-copy">Copy command</button>
+        <button type="button" class="btn btn-ghost" id="btn-dl-trace">Download JSON</button>
+        <button type="button" class="btn btn-ghost" id="btn-dl-schema">Download schema</button>
+        <span class="copy-msg" id="copy-msg" aria-live="polite"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot" role="contentinfo">
+    <div class="container">
+      NanoInfer &middot; Offline recorded C++20 GPT-2 124M traces &middot; Core i9-12900H (14C/20T, 15.7 GB RAM)
+    </div>
+  </footer>
+
+  <dialog id="schema-dialog" class="schema-dialog" aria-labelledby="dlg-title">
+    <div class="dlg-head">
+      <h2 class="dlg-title" id="dlg-title">Trace JSON schema</h2>
+      <button type="button" class="btn btn-ghost" id="btn-close-schema">Close</button>
+    </div>
+    <div class="dlg-body">
+      <p>Supports both minimal legacy <code>v1</code> traces and enriched <code>v2</code> traces exported by <code>nanoinfer --json-trace</code>. Loaded files are validated locally in memory.</p>
+      <div class="cli-btns" style="margin-top:10px;">
+        <button type="button" class="btn" id="btn-dlg-dl-schema">Download schema</button>
+        <button type="button" class="btn btn-ghost" id="btn-dlg-dl-trace">Download JSON</button>
+      </div>
+      <pre class="dlg-pre" id="schema-preview">Loading…</pre>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const REF_BENCH = [
+        { id: 'fp32-scalar', label: 'Scalar FP32 (--opt 0)',            prefill: 21.92, decode: 11.88, rss: 679.4, note: '' },
+        { id: 'fp32-avx2',   label: 'AVX2 FMA FP32 (--opt 1)',          prefill: 40.20, decode: 25.89, rss: 679.4, note: 'ref only' },
+        { id: 'fp32-avx2mt', label: 'AVX2 + OpenMP FP32 (--opt 2)',     prefill: 31.73, decode: 33.48, rss: 679.5, note: '' },
+        { id: 'int8',        label: 'AVX2 + OpenMP INT8 GEMM (--int8)', prefill: 77.36, decode: 60.02, rss: 679.6, note: '' },
+        { id: 'int8-kvint8', label: 'AVX2 + OpenMP INT8 + KV-INT8',     prefill: 75.10, decode: 62.09, rss: 626.7, note: '' },
+      ];
+
+      const FALLBACK_SCHEMA = {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        title: 'NanoInfer Recorded Decode Trace (v1 & v2)',
+        type: 'object',
+        required: ['prompt', 'temp', 'top_k', 'top_p', 'min_p', 'prefill_tok_s', 'decode_tok_s', 'steps'],
+      };
+
+      const state = {
+        manifest: null,
+        activeEntry: null,
+        sourceName: 'trace.json',
+        isCustom: false,
+        trace: null,
+        idx: 0,
+        maxH: 8,
+        geom: null,
+        schemaObj: null,
+        lastFocus: null,
+      };
+
+      const el = id => document.getElementById(id);
+
+      function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function tokLit(t) {
+        return '"' + String(t)
+          .replace(/\\/g, '\\\\')
+          .replace(/"/g, '\\"')
+          .replace(/\n/g, '\\n')
+          .replace(/\r/g, '\\r')
+          .replace(/\t/g, '\\t')
+          .replace(/\u00a0/g, '\\u00a0') + '"';
+      }
+
+      function tokDisp(t) {
+        const raw = String(t);
+        if (raw === '\n' || raw === '\r\n') return { label: '↵', special: true, nl: true, sp: false };
+        if (raw === '\t') return { label: '⇥', special: true, nl: false, sp: false };
+        if (raw === '\u00a0') return { label: 'NBSP', special: true, nl: false, sp: false };
+        if (/^ +$/.test(raw)) return { label: raw.length === 1 ? '␣' : `␣×${raw.length}`, special: true, nl: false, sp: false };
+        if (raw.includes('\n')) return { label: raw.replace(/\n/g, '↵').trimStart(), special: false, nl: raw.endsWith('\n'), sp: raw.startsWith(' ') };
+        const sp = raw.startsWith(' ');
+        const clean = (sp ? raw.slice(1) : raw).replace(/\u00a0/g, '⍽');
+        return { label: clean || '∅', special: false, nl: false, sp };
+      }
+
+      // Entropy ramp ONLY: #2E2A3D (0) -> #8B6DF0 (mid) -> #C25DA3 (max)
+      function entropyColor(h, maxH) {
+        const t = Math.max(0, Math.min(1, h / maxH));
+        if (t <= 0.5) {
+          const u = t * 2;
+          return `rgb(${Math.round(46 + (139 - 46) * u)},${Math.round(42 + (109 - 42) * u)},${Math.round(61 + (240 - 61) * u)})`;
+        }
+        const u = (t - 0.5) * 2;
+        return `rgb(${Math.round(139 + (194 - 139) * u)},${Math.round(109 + (93 - 109) * u)},${Math.round(240 + (163 - 240) * u)})`;
+      }
+
+      function inferCfg(d) {
+        if (typeof d.use_int8 === 'boolean' && typeof d.use_kv_int8 === 'boolean') {
+          if (d.use_int8 && d.use_kv_int8) return 'int8-kvint8';
+          if (d.use_int8) return 'int8';
+          if (d.opt_level === 0) return 'fp32-scalar';
+          if (d.opt_level === 1) return 'fp32-avx2';
+          if (d.opt_level === 2) return 'fp32-avx2mt';
+        }
+        return 'legacy-v1';
+      }
+
+      function stepInfo(st) {
+        const matchIdx = st.top5.findIndex(x => x.tok === st.token);
+        const rank = Number.isInteger(st.sampled_rank) && st.sampled_rank >= 1 ? st.sampled_rank : (matchIdx >= 0 ? matchIdx + 1 : null);
+        const sampledP = typeof st.sampled_p === 'number' && Number.isFinite(st.sampled_p) ? st.sampled_p : (matchIdx >= 0 ? st.top5[matchIdx].p : null);
+        const top1Tok = st.top5[0] ? st.top5[0].tok : st.token;
+        const top1P = typeof st.top1 === 'number' ? st.top1 : (st.top5[0] ? st.top5[0].p : 0);
+        const isTop1 = rank === 1 || (rank === null && st.top5[0] && st.top5[0].tok === st.token);
+        return { matchIdx, rank, sampledP, top1Tok, top1P, isTop1, outside: matchIdx === -1 };
+      }
+
+      function calcMaxH(steps) {
+        let p = 0;
+        for (const s of steps) p = Math.max(p, s.entropy);
+        return p <= 8 ? 8 : p <= 10 ? 10 : p <= 12 ? 12 : 16;
+      }
+
+      function validate(d) {
+        if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('Root must be a JSON object.');
+        if (typeof d.prompt !== 'string') throw new Error('Missing string "prompt".');
+        for (const k of ['temp', 'top_k', 'top_p', 'min_p', 'prefill_tok_s', 'decode_tok_s']) {
+          if (typeof d[k] !== 'number' || !Number.isFinite(d[k]) || d[k] < 0) throw new Error(`Invalid "${k}".`);
+        }
+        if (!Array.isArray(d.steps) || d.steps.length === 0) throw new Error('"steps" must be a non-empty array.');
+        d.steps.forEach((s, i) => {
+          if (!s || typeof s.token !== 'string' || typeof s.entropy !== 'number' || !Number.isFinite(s.entropy) || s.entropy < 0) throw new Error(`Bad step ${i + 1}.`);
+          if (typeof s.top1 !== 'number' || !Number.isFinite(s.top1) || s.top1 < 0 || s.top1 > 1.0001) throw new Error(`Bad top1 at step ${i + 1}.`);
+          if (!Array.isArray(s.top5) || !s.top5.length) throw new Error(`Empty top5 at step ${i + 1}.`);
+          s.top5.forEach((c, j) => {
+            if (!c || typeof c.tok !== 'string' || typeof c.p !== 'number' || !Number.isFinite(c.p) || c.p < 0 || c.p > 1.0001) throw new Error(`Bad top5[${j}] at step ${i + 1}.`);
+          });
+        });
+        return d;
+      }
+
+      function setPill(msg, isError = false) {
+        const p = el('status-pill');
+        p.textContent = msg;
+        p.classList.toggle('is-error', isError);
+      }
+
+      function updateLivePill() {
+        const d = state.trace;
+        if (!d) return;
+        const n = d.steps.length;
+        const prefix = state.isCustom ? 'Custom' : (d.kernel ? d.kernel.replace('AVX2 + OpenMP ', '') : 'Legacy v1');
+        setPill(`${prefix} · T=${d.temp} · step ${state.idx + 1}/${n}`);
+      }
+
+      function downloadJson(name, obj) {
+        const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function buildCli(d) {
+        const opt = Number.isInteger(d.opt_level) ? d.opt_level : 2;
+        const seed = Number.isInteger(d.seed) ? d.seed : 42;
+        const flags = [`--opt ${opt}`];
+        if (d.use_int8) flags.push('--int8');
+        if (d.use_kv_int8) flags.push('--kv-int8');
+        const note = inferCfg(d) === 'legacy-v1' ? '# Legacy v1 omitted kernel flags; example runs AVX2+OMP FP32:\n' : '';
+        return note + `./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin --prompt ${JSON.stringify(d.prompt)} --max-tokens ${d.steps.length} --temp ${d.temp} --top-k ${d.top_k} --top-p ${d.top_p} --min-p ${d.min_p} --seed ${seed} ${flags.join(' ')} --machine "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)" --json-trace visualizer/trace_custom.json`;
+      }
+
+      /* ---------- Stacked 120px Signal Charts (NO dual axis!) ---------- */
+      function drawCharts() {
+        const svg = el('signal-svg');
+        const d = state.trace;
+        if (!d || !d.steps.length) { svg.innerHTML = ''; return; }
+
+        const steps = d.steps;
+        const W = Math.max(300, Math.round(el('chart-wrap').getBoundingClientRect().width - (window.innerWidth <= 600 ? 24 : 48)) || 1000);
+        const H = 320;
+        const padL = W < 480 ? 48 : 58;
+        const padR = 18;
+        const plotW = Math.max(80, W - padL - padR);
+
+        // Two stacked 120px plots sharing X
+        const topY = 18, chartH = 120;
+        const botY = topY + chartH + 34;
+        const lastIdx = steps.length - 1;
+        const maxH = state.maxH;
+
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.setAttribute('width', String(W));
+        svg.setAttribute('height', String(H));
+
+        const xFor = i => padL + (steps.length === 1 ? plotW / 2 : (i / lastIdx) * plotW);
+        const yEnt = h => topY + chartH - (Math.max(0, Math.min(maxH, h)) / maxH) * chartH;
+        const yProb = p => botY + chartH - Math.max(0, Math.min(1, p)) * chartH;
+        state.geom = { padL, plotW, count: steps.length };
+
+        let parts = '';
+
+        // Top chart: Entropy (bits)
+        const eTicks = maxH === 8 ? [0, 4, 8] : maxH === 10 ? [0, 5, 10] : maxH === 12 ? [0, 6, 12] : [0, 8, 16];
+        for (const t of eTicks) {
+          const y = yEnt(t).toFixed(1);
+          parts += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#2A2438" stroke-width="1"/>`;
+          parts += `<text x="${padL - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#A8A0B8" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${t}</text>`;
+        }
+        parts += `<text x="${padL}" y="${topY - 3}" fill="#A8A0B8" font-family="Segoe UI, Arial, sans-serif" font-size="11" letter-spacing="0.06em">ENTROPY (BITS)</text>`;
+
+        const eArea = `M ${xFor(0).toFixed(1)},${(topY + chartH).toFixed(1)} ` + steps.map((s, i) => `L ${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ') + ` L ${xFor(lastIdx).toFixed(1)},${(topY + chartH).toFixed(1)} Z`;
+        const eLine = steps.map((s, i) => `${xFor(i).toFixed(1)},${yEnt(s.entropy).toFixed(1)}`).join(' ');
+        parts += `<defs><linearGradient id="entGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8B6DF0"/><stop offset="100%" stop-color="#C25DA3"/></linearGradient></defs>`;
+        parts += `<path d="${eArea}" fill="url(#entGrad)" fill-opacity="0.16"/>`;
+        parts += `<polyline fill="none" stroke="url(#entGrad)" stroke-width="2" stroke-linejoin="round" points="${eLine}"/>`;
+
+        // Peak entropy marker
+        let peakIdx = 0;
+        steps.forEach((s, i) => { if (s.entropy > steps[peakIdx].entropy) peakIdx = i; });
+        const px = xFor(peakIdx), py = yEnt(steps[peakIdx].entropy);
+        const pTxt = `Peak #${peakIdx + 1} · ${steps[peakIdx].entropy.toFixed(2)} b`;
+        const pAnchor = px > padL + plotW * 0.72 ? 'end' : (px < padL + plotW * 0.2 ? 'start' : 'middle');
+        const pTx = pAnchor === 'end' ? px - 7 : (pAnchor === 'start' ? px + 7 : px);
+        parts += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.5" fill="#C25DA3" stroke="#0B0910" stroke-width="1.2"/>`;
+        parts += `<text x="${pTx.toFixed(1)}" y="${Math.max(topY + 11, py - 7).toFixed(1)}" text-anchor="${pAnchor}" fill="#F4EDE1" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${esc(pTxt)}</text>`;
+
+        // Bottom chart: Top-1 prob (%)
+        for (const pt of [0, 0.5, 1]) {
+          const y = yProb(pt).toFixed(1);
+          parts += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#2A2438" stroke-width="1"/>`;
+          parts += `<text x="${padL - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#A8A0B8" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${Math.round(pt * 100)}%</text>`;
+        }
+        parts += `<text x="${padL}" y="${botY - 6}" fill="#A8A0B8" font-family="Segoe UI, Arial, sans-serif" font-size="11" letter-spacing="0.06em">TOP-1 PROBABILITY (%)</text>`;
+
+        const pLine = steps.map((s, i) => `${xFor(i).toFixed(1)},${yProb(s.top1).toFixed(1)}`).join(' ');
+        parts += `<polyline fill="none" stroke="#A78BFA" stroke-width="2" stroke-linejoin="round" points="${pLine}"/>`;
+
+        // Shared X-axis ticks (always includes 1 and N)
+        const interval = W < 480 ? 8 : (W < 820 ? 5 : 4);
+        const ticks = [0];
+        for (let i = interval - 1; i < lastIdx; i += interval) {
+          if (xFor(lastIdx) - xFor(i) >= 34) ticks.push(i);
+        }
+        if (lastIdx > 0 && ticks[ticks.length - 1] !== lastIdx) ticks.push(lastIdx);
+        for (const i of ticks) {
+          const x = xFor(i).toFixed(1);
+          parts += `<line x1="${x}" y1="${botY + chartH}" x2="${x}" y2="${botY + chartH + 4}" stroke="#4A4364" stroke-width="1"/>`;
+          parts += `<text x="${x}" y="${botY + chartH + 17}" text-anchor="middle" fill="#A8A0B8" font-family="Cascadia Mono, Consolas, monospace" font-size="11">${i + 1}</text>`;
+        }
+
+        // Single continuous vertical amber rule across BOTH stacked charts
+        const idx = state.idx;
+        const st = steps[idx];
+        const info = stepInfo(st);
+        const ax = xFor(idx).toFixed(1);
+        parts += `<line x1="${ax}" y1="${topY}" x2="${ax}" y2="${botY + chartH}" stroke="#F0A830" stroke-width="1.5"/>`;
+        parts += `<circle cx="${ax}" cy="${yEnt(st.entropy).toFixed(1)}" r="4" fill="#F0A830" stroke="#0B0910" stroke-width="1.5"/>`;
+        parts += `<circle cx="${ax}" cy="${yProb(info.top1P).toFixed(1)}" r="4" fill="#A78BFA" stroke="#0B0910" stroke-width="1.5"/>`;
+        if (info.sampledP !== null && !info.isTop1) {
+          parts += `<circle cx="${ax}" cy="${yProb(info.sampledP).toFixed(1)}" r="4.5" fill="#F0A830" stroke="#0B0910" stroke-width="1.5"/>`;
+        }
+
+        svg.innerHTML = `<title>${esc(`${steps.length} steps stacked entropy and Top-1 probability. Active step ${idx + 1}: H=${st.entropy.toFixed(2)} bits, Top-1=${(info.top1P * 100).toFixed(1)}%.`)}</title>${parts}`;
+      }
+
+      /* ---------- Select Step (NO autoscroll!) ---------- */
+      function selectStep(i) {
+        const d = state.trace;
+        if (!d || !d.steps.length) return;
+        const idx = Math.max(0, Math.min(d.steps.length - 1, i));
+        state.idx = idx;
+        const n = d.steps.length;
+        const st = d.steps[idx];
+        const info = stepInfo(st);
+
+        document.querySelectorAll('.tok-btn').forEach((node, k) => {
+          const on = k === idx;
+          node.classList.toggle('is-active', on);
+          node.setAttribute('aria-pressed', String(on));
+          if (on) node.setAttribute('aria-current', 'step'); else node.removeAttribute('aria-current');
+        });
+        document.querySelectorAll('.tick-cell').forEach((node, k) => {
+          const on = k === idx;
+          node.classList.toggle('is-active', on);
+          node.setAttribute('aria-pressed', String(on));
+          if (on) node.setAttribute('aria-current', 'step'); else node.removeAttribute('aria-current');
+        });
+
+        el('step-readout').textContent = `Step ${idx + 1} / ${n}`;
+        el('btn-first').disabled = idx === 0;
+        el('btn-prev').disabled = idx === 0;
+        el('btn-next').disabled = idx === n - 1;
+        el('btn-first').setAttribute('aria-disabled', String(idx === 0));
+        el('btn-prev').setAttribute('aria-disabled', String(idx === 0));
+        el('btn-next').setAttribute('aria-disabled', String(idx === n - 1));
+
+        el('dist-title').textContent = `Step ${idx + 1}`;
+        el('dist-entropy').textContent = `H = ${st.entropy.toFixed(3)} b`;
+        el('m-samp-tok').textContent = tokLit(st.token);
+        const rkTxt = info.rank !== null ? `rank ${info.rank}` : 'rank >5';
+        const spTxt = info.sampledP !== null ? `${(info.sampledP * 100).toFixed(1)}%` : '<Top-5';
+        el('m-samp-meta').textContent = `${spTxt} · ${rkTxt}`;
+        el('m-top1-tok').textContent = tokLit(info.top1Tok);
+        el('m-top1-meta').textContent = `${(info.top1P * 100).toFixed(1)}% · rank 1`;
+
+        const isGreedy = d.temp <= 1e-5;
+        el('dist-note').textContent = isGreedy
+          ? `Greedy argmax chose rank 1; distribution reflects unscaled T=${d.dist_temp ?? 1} softmax.`
+          : info.isTop1
+            ? `Sampled token matches Top-1 under T=${d.temp}, k=${d.top_k}, p=${d.top_p}.`
+            : `Sampled ${rkTxt} instead of Top-1 under T=${d.temp}, k=${d.top_k}, p=${d.top_p}, min-p=${d.min_p}.`;
+
+        // Bars: solid amber sampled, solid lavender top-1, #4A4364 others, #2E2A3D tail
+        const top5Sum = st.top5.reduce((a, x) => a + x.p, 0);
+        const tail = Math.max(0, 1 - top5Sum);
+        const box = el('bar-rows');
+        box.innerHTML = '';
+
+        st.top5.forEach((c, r) => {
+          const isSamp = info.matchIdx >= 0 ? r === info.matchIdx : (c.tok === st.token && r === 0);
+          const isT1 = r === 0;
+          const pct = c.p * 100;
+          const row = document.createElement('div');
+          row.className = 'bar-row' + (isSamp ? ' is-sampled' : '') + (isT1 ? ' is-top1' : '');
+          row.setAttribute('role', 'listitem');
+          row.innerHTML = `
+            <span class="bar-rank">#${r + 1}</span>
+            <span class="bar-tok" title="${esc(tokLit(c.tok))}">${esc(tokLit(c.tok))}</span>
+            <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${Math.max(c.p > 0 ? 0.6 : 0, Math.min(100, pct)).toFixed(2)}%"></div></div>
+            <span class="bar-pct">${pct < 0.05 && c.p > 0 ? '<0.1%' : pct.toFixed(1) + '%'}</span>
+          `;
+          box.appendChild(row);
+        });
+
+        const tRow = document.createElement('div');
+        tRow.className = 'bar-row is-tail';
+        tRow.setAttribute('role', 'listitem');
+        tRow.innerHTML = `
+          <span class="bar-rank">&gt;5</span>
+          <span class="bar-tok">Tail</span>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${Math.max(tail > 0 ? 0.5 : 0, Math.min(100, tail * 100)).toFixed(2)}%"></div></div>
+          <span class="bar-pct">${(tail * 100).toFixed(1)}%</span>
+        `;
+        box.appendChild(tRow);
+
+        const outBox = el('bar-outside');
+        if (info.outside) {
+          outBox.hidden = false;
+          outBox.innerHTML = `<span>Sampled ${esc(info.rank !== null ? '#' + info.rank : '>5')} ${esc(tokLit(st.token))}</span><span>${info.sampledP !== null ? (info.sampledP * 100).toFixed(2) + '%' : 'n/a'}</span>`;
+        } else {
+          outBox.hidden = true;
+          outBox.innerHTML = '';
+        }
+
+        el('dist-sum').textContent = `Top-5 ${(top5Sum * 100).toFixed(1)}% + Tail ${(tail * 100).toFixed(1)}% = ${((top5Sum + tail) * 100).toFixed(1)}%`;
+        el('signal-cursor').textContent = `Step ${idx + 1} · ${tokLit(st.token)} · H=${st.entropy.toFixed(2)} b · Top-1 ${(info.top1P * 100).toFixed(1)}%`;
+        updateLivePill();
+        drawCharts();
+      }
+
+      /* ---------- Render Benchmarks + Collapsed Reconciliation ---------- */
+      function renderBench(d) {
+        const cfg = inferCfg(d);
+        el('bench-body').innerHTML = REF_BENCH.map(r => {
+          const hit = r.id === cfg;
+          const tag = r.note ? `<span class="cfg-tag">${esc(r.note)}</span>` : (hit ? `<span class="cfg-tag">active</span>` : '');
+          return `
+            <tr class="${hit ? 'is-matched' : ''}">
+              <td data-label="Configuration">${esc(r.label)}${tag}</td>
+              <td class="num" data-label="Prefill">${r.prefill.toFixed(2)}</td>
+              <td class="num" data-label="Decode">${r.decode.toFixed(2)}</td>
+              <td class="num" data-label="Peak RSS">${r.rss.toFixed(1)} MB</td>
+            </tr>
+          `;
+        }).join('');
+
+        const ref = REF_BENCH.find(x => x.id === cfg);
+        const activeLine = ref
+          ? `<p><strong>Active trace vs reference (${esc(d.kernel || cfg)}):</strong> Prefill <span class="mono">${d.prefill_tok_s.toFixed(2)}</span> vs <span class="mono">${ref.prefill.toFixed(2)} tok/s</span> (<span class="mono">${(d.prefill_tok_s / ref.prefill).toFixed(2)}&times;</span>); decode <span class="mono">${d.decode_tok_s.toFixed(2)}</span> vs <span class="mono">${ref.decode.toFixed(2)} tok/s</span> (<span class="mono">${((d.decode_tok_s / ref.decode - 1) * 100 >= 0 ? '+' : '') + ((d.decode_tok_s / ref.decode - 1) * 100).toFixed(0)}%</span>); Peak RSS <span class="mono">${typeof d.peak_rss_mb === 'number' ? d.peak_rss_mb.toFixed(1) + ' MB' : 'unrecorded'}</span> vs <span class="mono">${ref.rss.toFixed(1)} MB</span>.</p>`
+          : `<p><strong>Legacy v1 baseline (${esc(state.sourceName)}):</strong> Prefill <span class="mono">${d.prefill_tok_s.toFixed(2)} tok/s</span>, decode <span class="mono">${d.decode_tok_s.toFixed(2)} tok/s</span>. Kernel, quantization, RSS, and machine flags were not emitted in v1 JSON, so it is not directly comparable to the INT8 headline.</p>`;
+
+        el('recon-body').innerHTML = `
+          ${activeLine}
+          <p><strong>RSS difference (562 vs 679 MB):</strong> <code>src/main.cpp:76</code> passes <code>prepare_int8 = (use_int8 || bench_mode || mem_report)</code>. <code>--bench</code> allocates INT8 weight buffers (+~118 MB) even on FP32 rows, while FP32 trace runs skip them. INT8 traces match within 0.4 MB.</p>
+          <p><strong>Prefill and decode variance:</strong> Trace prompts are shorter (6–16 tok vs 24 in <code>bench_opts.py</code>), <code>prefill()</code> calls <code>lm_head</code> once at prompt end, and single <code>steady_clock</code> sampling runs vary with P/E-core scheduling on Core i9-12900H.</p>
+          <p><strong>Footprint and FP32 parity:</strong> Weights <code>474.70 MB</code> FP32 / <code>232.02 MB</code> INT8 per-channel; KV <code>73,728 B/tok</code> FP32 / <code>19,584 B/tok</code> KV-INT8. WikiText-2 PPL (N=15): <code>106.482</code> FP32, <code>156.781</code> INT8, <code>147.019</code> INT8+KV-INT8. HuggingFace parity (<strong>FP32 only, not INT8</strong>): <code>5.80e-04</code> prose, <code>5.42e-04</code> hist, <code>5.26e-04</code> Python (3/3 greedy 20-tok exact).</p>
+        `;
+      }
+
+      /* ---------- Render Trace ---------- */
+      function renderTrace(d, sourceName, isCustom = false) {
+        validate(d);
+        state.trace = d;
+        state.sourceName = sourceName;
+        state.isCustom = isCustom;
+        state.maxH = calcMaxH(d.steps);
+
+        const steps = d.steps;
+        let peakIdx = 0;
+        steps.forEach((s, i) => { if (s.entropy > steps[peakIdx].entropy) peakIdx = i; });
+        const offCount = steps.filter(s => !stepInfo(s).isTop1).length;
+
+        el('prompt-label').textContent = Number.isInteger(d.prompt_tokens) ? `Prompt · ${d.prompt_tokens} tokens` : 'Prompt';
+        el('prompt-text').textContent = d.prompt;
+        el('ramp-max-lbl').textContent = `${state.maxH} bits`;
+        el('btn-peak').textContent = `Peak #${peakIdx + 1}`;
+        el('strip-summary').textContent = `Peak ${steps[peakIdx].entropy.toFixed(2)} b · ${offCount}/${steps.length} off Top-1`;
+        el('tick-mid').textContent = String(Math.ceil(steps.length / 2));
+        el('tick-end').textContent = String(steps.length);
+        el('cli-pre').textContent = buildCli(d);
+
+        // Token stream
+        const stream = el('tok-stream');
+        const strip = el('tick-strip');
+        stream.innerHTML = '';
+        strip.innerHTML = '';
+        strip.style.gridTemplateColumns = `repeat(${steps.length}, minmax(0, 1fr))`;
+
+        steps.forEach((st, i) => {
+          const info = stepInfo(st);
+          const disp = tokDisp(st.token);
+          const col = entropyColor(st.entropy, state.maxH);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tok-btn' + (disp.sp ? ' is-spaced' : '') + (disp.special ? ' is-special' : '');
+          btn.style.setProperty('--ul', col);
+          btn.textContent = disp.label;
+          btn.title = `Step ${i + 1}: ${tokLit(st.token)} · H=${st.entropy.toFixed(2)} b · rank ${info.rank ?? '>5'}`;
+          btn.setAttribute('aria-label', `Step ${i + 1}, ${tokLit(st.token)}, entropy ${st.entropy.toFixed(2)} bits`);
+          btn.addEventListener('click', () => selectStep(i));
+          stream.appendChild(btn);
+          if (disp.nl) stream.appendChild(document.createElement('br'));
+
+          // Tick cell
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'tick-cell' + (!info.isTop1 ? ' is-off-top1' : '');
+          cell.title = `Step ${i + 1}: ${tokLit(st.token)} · H=${st.entropy.toFixed(2)} b · rank ${info.rank ?? '>5'}`;
+          cell.setAttribute('aria-label', `Jump to step ${i + 1}, entropy ${st.entropy.toFixed(2)} bits`);
+          const pct = Math.max(8, Math.min(100, (st.entropy / state.maxH) * 100));
+          cell.innerHTML = `<span class="tick-bar" style="--h:${pct.toFixed(1)}%;--c:${col};"></span>`;
+          cell.addEventListener('click', () => selectStep(i));
+          strip.appendChild(cell);
+        });
+
+        renderBench(d);
+        selectStep(0);
+      }
+
+      /* ---------- Single Trace Selector (NO auto-switching, NO unrecorded items!) ---------- */
+      function populateTraceSelect() {
+        const m = state.manifest;
+        const sel = el('sel-trace');
+        if (!m || !Array.isArray(m.traces)) {
+          sel.innerHTML = '<option value="trace.json">Operating Systems — Legacy v1 — T=0.8</option>';
+          return;
+        }
+        sel.innerHTML = m.traces.map(t => {
+          const shortCfg = t.config_id === 'legacy-v1' ? 'Legacy v1 (unflagged)'
+            : t.config_id === 'fp32-scalar' ? 'FP32 Scalar'
+            : t.config_id === 'fp32-avx2mt' ? 'FP32 AVX2+OMP'
+            : t.config_id === 'int8' ? 'INT8 GEMM'
+            : 'INT8 + KV-INT8';
+          return `<option value="${esc(t.id)}">${esc(t.prompt_label)} — ${esc(shortCfg)} — T=${t.temp}</option>`;
+        }).join('');
+      }
+
+      async function loadEntry(entry) {
+        try {
+          setPill(`Loading ${entry.id}…`);
+          const res = await fetch(entry.path, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          state.activeEntry = entry;
+          el('sel-trace').value = entry.id;
+          renderTrace(data, entry.path, false);
+        } catch (err) {
+          setPill(`Error: ${err.message}`, true);
+        }
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const parsed = JSON.parse(String(r.result || ''));
+            renderTrace(parsed, file.name, true);
+          } catch (err) {
+            setPill(`Invalid JSON: ${err.message}`, true);
+          }
+        };
+        r.onerror = () => setPill(`Could not read ${file.name}`, true);
+        r.readAsText(file);
+      }
+
+      function openSchema() {
+        state.lastFocus = document.activeElement;
+        el('schema-preview').textContent = JSON.stringify(state.schemaObj || FALLBACK_SCHEMA, null, 2);
+        const dlg = el('schema-dialog');
+        if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+        el('btn-close-schema').focus();
+      }
+      function closeSchema() {
+        const dlg = el('schema-dialog');
+        if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
+        if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
+      }
+
+      el('sel-trace').addEventListener('change', () => {
+        if (!state.manifest) return;
+        const entry = state.manifest.traces.find(t => t.id === el('sel-trace').value);
+        if (entry) loadEntry(entry);
+      });
+      el('btn-load').addEventListener('click', () => el('file-input').click());
+      el('file-input').addEventListener('change', e => {
+        if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+        e.target.value = '';
+      });
+      el('btn-sample').addEventListener('click', async () => {
+        if (state.manifest) {
+          const def = state.manifest.traces.find(t => t.id === state.manifest.default_trace_id) || state.manifest.traces[0];
+          await loadEntry(def);
+        } else {
+          try {
+            const res = await fetch('trace.json', { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            renderTrace(await res.json(), 'trace.json', false);
+          } catch (err) { setPill(`Error: ${err.message}`, true); }
+        }
+      });
+
+      el('btn-first').addEventListener('click', () => selectStep(0));
+      el('btn-prev').addEventListener('click', () => selectStep(state.idx - 1));
+      el('btn-next').addEventListener('click', () => selectStep(state.idx + 1));
+      el('btn-peak').addEventListener('click', () => {
+        if (!state.trace) return;
+        let b = 0;
+        state.trace.steps.forEach((s, i) => { if (s.entropy > state.trace.steps[b].entropy) b = i; });
+        selectStep(b);
+      });
+
+      el('btn-schema').addEventListener('click', openSchema);
+      el('btn-close-schema').addEventListener('click', closeSchema);
+      el('schema-dialog').addEventListener('click', e => { if (e.target === el('schema-dialog')) closeSchema(); });
+      el('btn-dl-trace').addEventListener('click', () => { if (state.trace) downloadJson(state.sourceName.split('/').pop() || 'trace.json', state.trace); });
+      el('btn-dlg-dl-trace').addEventListener('click', () => { if (state.trace) downloadJson(state.sourceName.split('/').pop() || 'trace.json', state.trace); });
+      el('btn-dl-schema').addEventListener('click', () => downloadJson('nanoinfer-trace.schema.json', state.schemaObj || FALLBACK_SCHEMA));
+      el('btn-dlg-dl-schema').addEventListener('click', () => downloadJson('nanoinfer-trace.schema.json', state.schemaObj || FALLBACK_SCHEMA));
+      el('btn-copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(el('cli-pre').textContent);
+          el('copy-msg').textContent = 'Copied';
+        } catch { el('copy-msg').textContent = 'Copy manually'; }
+        setTimeout(() => { el('copy-msg').textContent = ''; }, 2200);
+      });
+
+      el('signal-svg').addEventListener('click', e => {
+        const g = state.geom;
+        if (!g || !state.trace) return;
+        const rect = el('signal-svg').getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        if (x < g.padL - 8 || x > g.padL + g.plotW + 8) return;
+        if (g.count <= 1) return selectStep(0);
+        selectStep(Math.round(Math.max(0, Math.min(1, (x - g.padL) / g.plotW)) * (g.count - 1)));
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.metaKey || e.ctrlKey || e.altKey || el('schema-dialog').open) return;
+        const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (!state.trace) return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); selectStep(state.idx - 1); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); selectStep(state.idx + 1); }
+        else if (e.key === 'Home') { e.preventDefault(); selectStep(0); }
+        else if (e.key === 'End') { e.preventDefault(); selectStep(state.trace.steps.length - 1); }
+        else if (e.key === 'e' || e.key === 'E' || e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          let b = 0;
+          state.trace.steps.forEach((s, i) => { if (s.entropy > state.trace.steps[b].entropy) b = i; });
+          selectStep(b);
+        }
+      });
+
+      let dragDepth = 0;
+      window.addEventListener('dragenter', e => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) { dragDepth++; el('drop-banner').hidden = false; }
+      });
+      window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) el('drop-banner').hidden = true; });
+      window.addEventListener('dragover', e => e.preventDefault());
+      window.addEventListener('drop', e => {
+        e.preventDefault(); dragDepth = 0; el('drop-banner').hidden = true;
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => drawCharts()).observe(el('chart-wrap'));
+      } else {
+        window.addEventListener('resize', drawCharts);
+      }
+
+      async function init() {
+        fetch('schema.json').then(r => r.ok ? r.json() : null).then(s => { if (s) state.schemaObj = s; }).catch(() => {});
+        try {
+          const mr = await fetch('traces/manifest.json', { cache: 'no-store' });
+          if (mr.ok) state.manifest = await mr.json();
+        } catch { state.manifest = null; }
+        populateTraceSelect();
+        if (state.manifest && state.manifest.traces && state.manifest.traces.length) {
+          const def = state.manifest.traces.find(t => t.id === state.manifest.default_trace_id) || state.manifest.traces[0];
+          await loadEntry(def);
+        } else {
+          try {
+            const res = await fetch('trace.json', { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            renderTrace(await res.json(), 'trace.json', false);
+          } catch (err) { setPill(`Error: ${err.message}`, true); }
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
