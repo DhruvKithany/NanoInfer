@@ -1,0 +1,14 @@
+# Python dependencies for weight export, verification, and benchmarking scripts.
+# The C++20 NanoInfer runtime itself has zero external dependencies.
+#
+# Recommended for CPU-only machines:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+
+# Export (scripts/export_gpt2.py) and HF parity verification (tests/verify_hf.py)
+numpy>=1.26
+torch>=2.1
+transformers>=4.40
+
+# Optional: only required for WikiText-2 sample PPL evaluation (benchmarks/eval_ppl.py)
+datasets>=2.18

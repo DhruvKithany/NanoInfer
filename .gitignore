@@ -1,8 +1,29 @@
-*.exe
+# Build outputs & binaries
 build/
-models/*.bin
-models/*.json
+*.exe
+*.o
+*.obj
+nanoinfer_toy
+CMakeCache.txt
+CMakeFiles/
+gmon.out
+
+# Model weights, tokenizer blobs, and exported artifacts
+models/
+*.bin
+*.gguf
+*.safetensors
+
+# Local custom visualizer traces
+visualizer/trace_custom.json
+
+# Python / editor / environment
 __pycache__/
 *.pyc
+.cache/
+.venv/
+venv/
+.vscode/
+.idea/
+.env
 .DS_Store
-gmon.out
