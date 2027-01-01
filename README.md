@@ -76,7 +76,7 @@ python scripts/export_gpt2.py
   --max-tokens 16 --temp 0.0 --opt 2 --int8 --kv-int8
 ```
 
-Expected output (timings vary by CPU):
+Expected output from one sample run on the same machine (timings vary between runs):
 
 ```text
 The architecture of modern operating systems is a complex one. The most common architecture is the C language, which is
@@ -134,7 +134,7 @@ Measured on **Intel Core i9-12900H (14C/20T, 15.7 GB RAM)** using `benchmarks/be
 - **Thread cap:** OpenMP parallelism is capped at `min(hardware_concurrency, 8)`.
 - **Variance:** numbers are single-run wall-clock measurements. Hybrid P/E-core scheduling, thermals, and background load on laptops can shift throughput significantly between runs.
 
-## Memory and Quantization Fidelity
+## Memory and quantization fidelity
 
 - **Model footprint:** `474.70 MiB` (FP32) to `136.00 MiB` (Q8_0: 32-element block INT8 weights plus FP32 scales, including tied `wte`). FP32 weights are freed immediately after quantization on Q8_0 runs, and INT8 buffers are skipped on FP32 runs.
 - **KV cache footprint:** `73,728 B/token` (FP32) to `19,584 B/token` (KV-INT8, `3.76x` smaller, AVX2 vectorized dequant on read).
@@ -145,21 +145,22 @@ Measured on **Intel Core i9-12900H (14C/20T, 15.7 GB RAM)** using `benchmarks/be
 
 This `N=15` sample is a quick regression check, not a full WikiText-2 benchmark score. Quantization introduces a real, measured perplexity tradeoff (+2.797 and +5.504) in exchange for smaller memory footprint and higher CPU throughput.
 
-## Repository Layout
+## Repository layout
 
 ```text
 include/      Header-only GPT-2 runtime (nanoinfer.hpp) and BPE tokenizer (tokenizer.hpp)
-src/          Primary CLI (main.cpp) and legacy toy prototype (nanoinfer.cpp)
+src/          Primary CLI (main.cpp)
 scripts/      HuggingFace weight/tokenizer exporter and recorded-trace generator
 benchmarks/   Throughput/scaling ablation, WikiText-2 sample PPL, and legacy toy benchmark
 tests/        C++ kernel unit tests, trace/schema regression suite, HF parity check, toy test
 visualizer/   Standalone static recorded-trace logit inspector (deployed to GitHub Pages)
-docs/assets/  README preview screenshot
+legacy/       Earlier random-weight 4-layer toy prototype (Makefile + README)
+docs/         README preview screenshot and binary format spec (docs/format.md)
 ```
 
-## Legacy Prototype
+## Legacy prototype
 
-`Makefile` builds an earlier random-weight toy Transformer (`src/nanoinfer.cpp`, 4 layers, 4 heads, `d_model=128`, `vocab=512`) to a separate binary named `nanoinfer_toy` (`nanoinfer_toy.exe` on Windows) so it never collides with `build/nanoinfer`. It is kept as a standalone teaching artifact for naive `O(T^2)` vs `O(T)` KV-cache scaling (`benchmarks/bench_kv_quant.py` and `tests/test_inference.py`).
+`legacy/` holds an earlier random-weight toy Transformer (`legacy/nanoinfer.cpp`, 4 layers, 4 heads, `d_model=128`, `vocab=512`) built with `make -C legacy` into `legacy/nanoinfer_toy` (`legacy/nanoinfer_toy.exe` on Windows) so it never collides with `build/nanoinfer`. It is kept as a standalone teaching artifact for naive `O(T^2)` vs `O(T)` KV-cache scaling (`benchmarks/bench_kv_quant.py` and `tests/test_inference.py`).
 
 ## Limitations
 
@@ -176,7 +177,7 @@ llama-cli -m gpt2-q8_0.gguf -p "The architecture of modern operating systems" -n
 - Single-run laptop benchmarks vary with Intel hybrid P/E-core scheduling and thermals.
 - The hosted trace inspector replays 11 recorded traces (`visualizer/traces/`). It does not run inference in the browser.
 
-## Third-Party Credits
+## Third-party credits
 
 NanoInfer has zero external runtime dependencies. Supporting tools, weights, and format inspiration:
 
