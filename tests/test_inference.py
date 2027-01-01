@@ -4,7 +4,7 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_DEFAULT_EXE = os.path.join(ROOT, "nanoinfer_toy.exe" if os.name == "nt" else "nanoinfer_toy")
+_DEFAULT_EXE = os.path.join(ROOT, "legacy", "nanoinfer_toy.exe" if os.name == "nt" else "nanoinfer_toy")
 EXE = os.environ.get("NANOINFER_TOY_EXE", _DEFAULT_EXE)
 
 
