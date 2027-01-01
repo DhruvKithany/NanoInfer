@@ -1,0 +1,10 @@
+# GitHub language statistics should reflect the inference engine, not the trace shell.
+visualizer/** linguist-detectable=false
+docs/** linguist-documentation
+*.html linguist-detectable=false
+*.css linguist-detectable=false
+
+
+
+
+
