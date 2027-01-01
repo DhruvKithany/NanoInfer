@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
 
     GPT2Model model;
     model.opt_level = static_cast<OptLevel>(opt_level);
-    model.load(model_path, use_int8 || bench_mode || mem_report);
+    model.load(model_path, use_int8 || mem_report, use_int8 || mem_report);
 
     KVCache cache;
     cache.init(model.cfg, use_kv_int8);
@@ -129,20 +129,29 @@ int main(int argc, char** argv) {
         double prefill_tps = (prompt_ids.size() * 1000.0) / std::max(prefill_ms, 0.001);
 
         std::mt19937_64 rng(seed);
-        auto t0 = std::chrono::steady_clock::now();
         int cur_pos = static_cast<int>(prompt_ids.size());
         std::vector<int> out_ids;
-        for (int s = 0; s < gen_n; ++s) {
-            auto sr = sample_logits(sb.logits, 0.0f, top_k, top_p, min_p, rng); // greedy for deterministic bench
-            out_ids.push_back(sr.token);
-            if (s + 1 < gen_n) {
-                model.decode_step(sr.token, cur_pos++, cache, sb, use_int8, true);
-            }
+        out_ids.reserve(std::max(0, gen_n));
+        int decode_steps = 0;
+
+        // First token is sampled from the logits already produced by prefill().
+        // Only subsequent tokens run decode_step(), so time those exact decode_steps.
+        if (gen_n > 0) {
+            sample_logits_into(sb.logits, 0.0f, top_k, top_p, min_p, rng, sb.sample_items, sb.sample_res);
+            out_ids.push_back(sb.sample_res.token);
+        }
+        auto t0 = std::chrono::steady_clock::now();
+        for (int s = 1; s < gen_n; ++s) {
+            model.decode_step(out_ids.back(), cur_pos++, cache, sb, use_int8, true);
+            sample_logits_into(sb.logits, 0.0f, top_k, top_p, min_p, rng, sb.sample_items, sb.sample_res);
+            out_ids.push_back(sb.sample_res.token);
+            ++decode_steps;
         }
         double decode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        double decode_tps = (gen_n * 1000.0) / std::max(decode_ms, 0.001);
+        double decode_tps = (decode_steps > 0) ? (decode_steps * 1000.0) / std::max(decode_ms, 0.001) : 0.0;
 
-        std::cout << ",\n  \"prefill_ms\": " << std::fixed << std::setprecision(2) << prefill_ms
+        std::cout << ",\n  \"decode_steps\": " << decode_steps
+                  << ",\n  \"prefill_ms\": " << std::fixed << std::setprecision(2) << prefill_ms
                   << ",\n  \"prefill_tok_s\": " << prefill_tps
                   << ",\n  \"decode_ms\": " << decode_ms
                   << ",\n  \"decode_tok_s\": " << decode_tps
@@ -171,38 +180,54 @@ int main(int argc, char** argv) {
     };
     std::vector<TraceStep> trace;
     int decoded_count = 0;
+    int decode_steps = 0;
 
-    auto t0 = std::chrono::steady_clock::now();
-    for (int s = 0; s < max_tokens; ++s) {
-        auto sr = sample_logits(sb.logits, temp, top_k, top_p, min_p, rng);
-        std::string piece = tok.decode({sr.token});
-        std::cout << piece << std::flush;
-        ++decoded_count;
-
+    auto record_step = [&](const SampleResult& sr, const std::string& piece) {
         if (!json_trace_path.empty()) {
             TraceStep ts{piece, sr.token, sr.entropy_bits, sr.top1_prob, sr.sampled_prob, sr.sampled_rank, {}};
             for (auto& p : sr.top5) ts.top5.push_back({tok.decode({p.first}), p.second});
             trace.push_back(std::move(ts));
         }
+    };
 
-        if (sr.token == 50256) break; // <|endoftext|>
-        if (s + 1 < max_tokens) {
-            model.decode_step(sr.token, cur_pos++, cache, sb, use_int8, true);
+    // Sample token 0 from prefill logits before starting the decode_step timer
+    int last_tok = 0;
+    if (max_tokens > 0) {
+        sample_logits_into(sb.logits, temp, top_k, top_p, min_p, rng, sb.sample_items, sb.sample_res);
+        std::string piece = tok.decode({sb.sample_res.token});
+        std::cout << piece << std::flush;
+        ++decoded_count;
+        last_tok = sb.sample_res.token;
+        record_step(sb.sample_res, piece);
+    }
+
+    auto t0 = std::chrono::steady_clock::now();
+    if (last_tok != 50256) {
+        for (int s = 1; s < max_tokens; ++s) {
+            model.decode_step(last_tok, cur_pos++, cache, sb, use_int8, true);
+            ++decode_steps;
+            sample_logits_into(sb.logits, temp, top_k, top_p, min_p, rng, sb.sample_items, sb.sample_res);
+            std::string piece = tok.decode({sb.sample_res.token});
+            std::cout << piece << std::flush;
+            ++decoded_count;
+            last_tok = sb.sample_res.token;
+            record_step(sb.sample_res, piece);
+            if (last_tok == 50256) break; // <|endoftext|>
         }
     }
     double decode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    double decode_tps = (decoded_count * 1000.0) / std::max(decode_ms, 0.001);
+    double decode_tps = (decode_steps > 0) ? (decode_steps * 1000.0) / std::max(decode_ms, 0.001) : 0.0;
     double peak_rss_mb = get_peak_rss_bytes() / (1024.0 * 1024.0);
     int active_threads = (opt_level == 2 ? model.num_threads : 1);
     std::string kernel_label;
-    if (use_int8 && use_kv_int8) kernel_label = "AVX2 + OpenMP INT8 + KV-INT8";
-    else if (use_int8) kernel_label = "AVX2 + OpenMP INT8 GEMM";
+    if (use_int8 && use_kv_int8) kernel_label = "AVX2 + OpenMP Q8_0 + KV-INT8";
+    else if (use_int8) kernel_label = "AVX2 + OpenMP Q8_0 GEMM";
     else if (opt_level == 2) kernel_label = "AVX2 + OpenMP FP32";
     else if (opt_level == 1) kernel_label = "AVX2 FMA FP32";
     else kernel_label = "Scalar FP32";
 
     std::cerr << "\n\n[NanoInfer] Prefill: " << prompt_ids.size() << " tok in " << std::fixed << std::setprecision(1)
-              << prefill_ms << " ms (" << prefill_tps << " tok/s) | Decode: " << decoded_count << " tok in "
+              << prefill_ms << " ms (" << prefill_tps << " tok/s) | Decode: " << decode_steps << " steps (" << decoded_count << " gen tok) in "
               << decode_ms << " ms (" << decode_tps << " tok/s) | Peak RSS: "
               << peak_rss_mb << " MB\n";
 
@@ -223,6 +248,7 @@ int main(int argc, char** argv) {
            << "  \"prompt\": \"" << json_escape(prompt) << "\",\n"
            << "  \"prompt_tokens\": " << prompt_ids.size() << ",\n"
            << "  \"gen_tokens\": " << decoded_count << ",\n"
+           << "  \"decode_steps\": " << decode_steps << ",\n"
            << "  \"temp\": " << temp << ", \"dist_temp\": " << dist_temp
            << ", \"top_k\": " << top_k << ", \"top_p\": " << top_p << ", \"min_p\": " << min_p << ",\n"
            << "  \"prefill_ms\": " << prefill_ms << ", \"prefill_tok_s\": " << prefill_tps << ",\n"

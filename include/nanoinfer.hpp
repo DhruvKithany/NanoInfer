@@ -134,28 +134,122 @@ inline float dot_fp32_avx2(const float* a, const float* b, int n) {
 #endif
 }
 
-// True INT8 x INT8 -> INT32 dot product using AVX2 _mm256_madd_epi16
-inline int32_t dot_int8_avx2(const int8_t* a, const int8_t* b, int n) {
+// Q8_0 block quantization: 32 int8 weights/activations per FP32 scale
+constexpr int Q8_BLOCK_SIZE = 32;
+
+inline int num_q8_blocks(int n) {
+    return (n + Q8_BLOCK_SIZE - 1) / Q8_BLOCK_SIZE;
+}
+
+inline void quantize_q8_0_row(const float* src, int n, int8_t* dst_q, float* dst_s) {
+    const int nb = num_q8_blocks(n);
+    for (int b = 0; b < nb; ++b) {
+        const int start = b * Q8_BLOCK_SIZE;
+        const int end = std::min(start + Q8_BLOCK_SIZE, n);
+        float max_abs = 0.0f;
+        for (int i = start; i < end; ++i) max_abs = std::max(max_abs, std::abs(src[i]));
+        const float s = (max_abs > 1e-8f) ? (max_abs / 127.0f) : 1.0f;
+        dst_s[b] = s;
+        const float inv_s = 1.0f / s;
+        for (int i = start; i < end; ++i) {
+            const int q = static_cast<int>(std::round(src[i] * inv_s));
+            dst_q[i] = static_cast<int8_t>(std::clamp(q, -127, 127));
+        }
+    }
+}
+
+// Q8_0 block-quantized INT8 x INT8 -> INT32 -> FP32 dot product (32-element blocks)
+inline float dot_q8_0_avx2(const int8_t* w_q, const float* w_s, const int8_t* x_q, const float* x_s, int n) {
+    float sum_f = 0.0f;
+    int b = 0;
+    int i = 0;
 #if defined(__AVX2__)
-    __m256i acc = _mm256_setzero_si256();
+    for (; i + 31 < n; i += 32, ++b) {
+        __m128i wa0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(w_q + i));
+        __m128i xa0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(x_q + i));
+        __m256i p0 = _mm256_madd_epi16(_mm256_cvtepi8_epi16(wa0), _mm256_cvtepi8_epi16(xa0));
+
+        __m128i wa1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(w_q + i + 16));
+        __m128i xa1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(x_q + i + 16));
+        __m256i p1 = _mm256_madd_epi16(_mm256_cvtepi8_epi16(wa1), _mm256_cvtepi8_epi16(xa1));
+
+        __m256i acc = _mm256_add_epi32(p0, p1);
+        __m128i lo = _mm256_castsi256_si128(acc);
+        __m128i hi = _mm256_extracti128_si256(acc, 1);
+        __m128i s4 = _mm_add_epi32(lo, hi);
+        __m128i s2 = _mm_add_epi32(s4, _mm_shuffle_epi32(s4, _MM_SHUFFLE(1, 0, 3, 2)));
+        __m128i s1 = _mm_add_epi32(s2, _mm_shuffle_epi32(s2, _MM_SHUFFLE(2, 3, 0, 1)));
+        const int32_t block_acc = _mm_cvtsi128_si32(s1);
+        sum_f += static_cast<float>(block_acc) * (w_s[b] * x_s[b]);
+    }
+#endif
+    for (; i < n; ++b) {
+        const int end = std::min(i + Q8_BLOCK_SIZE, n);
+        int32_t block_acc = 0;
+        for (; i < end; ++i) block_acc += static_cast<int32_t>(w_q[i]) * static_cast<int32_t>(x_q[i]);
+        sum_f += static_cast<float>(block_acc) * (w_s[b] * x_s[b]);
+    }
+    return sum_f;
+}
+
+// Vectorized FP32 query x INT8 key dot product for KV-INT8 attention reads
+inline float dot_fp32_int8_avx2(const float* q, const int8_t* k, int n) {
+#if defined(__AVX2__)
+    __m256 acc0 = _mm256_setzero_ps();
+    __m256 acc1 = _mm256_setzero_ps();
     int i = 0;
     for (; i + 15 < n; i += 16) {
-        __m128i va8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i));
-        __m128i vb8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i));
-        __m256i va16 = _mm256_cvtepi8_epi16(va8);
-        __m256i vb16 = _mm256_cvtepi8_epi16(vb8);
-        __m256i prod32 = _mm256_madd_epi16(va16, vb16);
-        acc = _mm256_add_epi32(acc, prod32);
+        __m256 k0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(k + i))));
+        __m256 k1 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(k + i + 8))));
+        acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i), k0, acc0);
+        acc1 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i + 8), k1, acc1);
     }
-    alignas(32) int32_t buf[8];
-    _mm256_store_si256(reinterpret_cast<__m256i*>(buf), acc);
-    int32_t sum = buf[0] + buf[1] + buf[2] + buf[3] + buf[4] + buf[5] + buf[6] + buf[7];
-    for (; i < n; ++i) sum += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
+    acc0 = _mm256_add_ps(acc0, acc1);
+    for (; i + 7 < n; i += 8) {
+        __m256 k0 = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(k + i))));
+        acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(q + i), k0, acc0);
+    }
+    __m128 lo = _mm256_castps256_ps128(acc0);
+    __m128 hi = _mm256_extractf128_ps(acc0, 1);
+    __m128 s4 = _mm_add_ps(lo, hi);
+    __m128 s2 = _mm_add_ps(s4, _mm_movehl_ps(s4, s4));
+    __m128 s1 = _mm_add_ss(s2, _mm_shuffle_ps(s2, s2, 1));
+    float sum = _mm_cvtss_f32(s1);
+    for (; i < n; ++i) sum += q[i] * static_cast<float>(k[i]);
     return sum;
 #else
-    int32_t sum = 0;
-    for (int i = 0; i < n; ++i) sum += static_cast<int32_t>(a[i]) * static_cast<int32_t>(b[i]);
+    float sum = 0.0f;
+    for (int i = 0; i < n; ++i) sum += q[i] * static_cast<float>(k[i]);
     return sum;
+#endif
+}
+
+// Vectorized out[i] += w_vs * float(v[i]) for KV-INT8 value accumulation
+inline void axpy_int8_avx2(float* out, float w_vs, const int8_t* v, int n) {
+#if defined(__AVX2__)
+    const __m256 vw = _mm256_set1_ps(w_vs);
+    int i = 0;
+    for (; i + 7 < n; i += 8) {
+        __m256 vf = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(v + i))));
+        __m256 o = _mm256_loadu_ps(out + i);
+        _mm256_storeu_ps(out + i, _mm256_fmadd_ps(vw, vf, o));
+    }
+    for (; i < n; ++i) out[i] += w_vs * static_cast<float>(v[i]);
+#else
+    for (int i = 0; i < n; ++i) out[i] += w_vs * static_cast<float>(v[i]);
+#endif
+}
+
+inline void axpy_fp32_avx2(float* out, float w, const float* v, int n) {
+#if defined(__AVX2__)
+    const __m256 vw = _mm256_set1_ps(w);
+    int i = 0;
+    for (; i + 7 < n; i += 8) {
+        _mm256_storeu_ps(out + i, _mm256_fmadd_ps(vw, _mm256_loadu_ps(v + i), _mm256_loadu_ps(out + i)));
+    }
+    for (; i < n; ++i) out[i] += w * v[i];
+#else
+    for (int i = 0; i < n; ++i) out[i] += w * v[i];
 #endif
 }
 
@@ -164,25 +258,33 @@ struct LinearLayer {
     int out_dim = 0;
     std::vector<float> w_fp32;   // [out_dim, in_dim]
     std::vector<int8_t> w_int8;  // [out_dim, in_dim]
-    std::vector<float> scales;   // [out_dim] per-channel symmetric scale
+    std::vector<float> scales;   // [out_dim, num_q8_blocks(in_dim)] Q8_0 block scales
     std::vector<float> bias;     // [out_dim]
 
-    void quantize_from_fp32() {
+    int blocks_per_row() const { return num_q8_blocks(in_dim); }
+
+    void quantize_from_fp32(bool free_fp32 = false) {
+        const int nb = blocks_per_row();
         w_int8.resize(w_fp32.size());
-        scales.resize(out_dim);
+        scales.resize(static_cast<size_t>(out_dim) * nb);
         for (int o = 0; o < out_dim; ++o) {
-            const float* row = &w_fp32[static_cast<size_t>(o) * in_dim];
-            float max_abs = 0.0f;
-            for (int i = 0; i < in_dim; ++i) max_abs = std::max(max_abs, std::abs(row[i]));
-            float s = (max_abs > 1e-8f) ? (max_abs / 127.0f) : 1.0f;
-            scales[o] = s;
-            float inv_s = 1.0f / s;
-            int8_t* qrow = &w_int8[static_cast<size_t>(o) * in_dim];
-            for (int i = 0; i < in_dim; ++i) {
-                int q = static_cast<int>(std::round(row[i] * inv_s));
-                qrow[i] = static_cast<int8_t>(std::clamp(q, -127, 127));
-            }
+            quantize_q8_0_row(
+                &w_fp32[static_cast<size_t>(o) * in_dim],
+                in_dim,
+                &w_int8[static_cast<size_t>(o) * in_dim],
+                &scales[static_cast<size_t>(o) * nb]);
         }
+        if (free_fp32) {
+            std::vector<float>().swap(w_fp32);
+        }
+    }
+
+    static size_t fp32_bytes_for(int out_d, int in_d) {
+        return (static_cast<size_t>(out_d) * in_d + out_d) * sizeof(float);
+    }
+    static size_t int8_bytes_for(int out_d, int in_d) {
+        return static_cast<size_t>(out_d) * in_d * sizeof(int8_t) +
+               (static_cast<size_t>(out_d) * num_q8_blocks(in_d) + out_d) * sizeof(float);
     }
 
     size_t fp32_bytes() const { return (w_fp32.size() + bias.size()) * sizeof(float); }
@@ -281,10 +383,22 @@ struct KVCache {
     }
 };
 
-// Preallocated scratch buffers (zero heap allocation in decode_step)
+struct SampleResult {
+    int token = 0;
+    float entropy_bits = 0.0f;
+    float top1_prob = 0.0f;
+    float sampled_prob = 0.0f;
+    int sampled_rank = 1;
+    std::vector<std::pair<int, float>> top5;
+};
+
+// Preallocated scratch buffers (zero heap allocation in decode_step and sample_logits_into)
 struct ScratchBuffers {
     std::vector<float> x, xn, qkv, attn_out, proj, ff_hid, ff_out, scores, logits;
     std::vector<int8_t> x_q;
+    std::vector<float> x_scales;
+    std::vector<std::pair<float, int>> sample_items;
+    SampleResult sample_res;
 
     void init(const Config& cfg) {
         x.resize(cfg.d_model);
@@ -296,7 +410,11 @@ struct ScratchBuffers {
         ff_out.resize(cfg.d_model);
         scores.resize(cfg.max_seq_len);
         logits.resize(cfg.vocab_size);
-        x_q.resize(std::max(cfg.d_model, cfg.d_ff));
+        int max_in = std::max(cfg.d_model, cfg.d_ff);
+        x_q.resize(max_in);
+        x_scales.resize(num_q8_blocks(max_in));
+        sample_items.resize(cfg.vocab_size);
+        sample_res.top5.reserve(5);
     }
 };
 
@@ -323,15 +441,33 @@ public:
         f.read(reinterpret_cast<char*>(dst.data()), static_cast<std::streamsize>(n * sizeof(float)));
     }
 
-    static void read_linear(std::ifstream& f, LinearLayer& lin, int out_d, int in_d, bool make_int8) {
+    static void read_linear(std::ifstream& f, LinearLayer& lin, int out_d, int in_d, bool make_int8, bool free_fp32) {
         lin.out_dim = out_d;
         lin.in_dim = in_d;
         read_vec(f, lin.w_fp32, static_cast<size_t>(out_d) * in_d);
         read_vec(f, lin.bias, out_d);
-        if (make_int8) lin.quantize_from_fp32();
+        if (make_int8) lin.quantize_from_fp32(free_fp32);
     }
 
-    void load(const std::string& path, bool prepare_int8 = true) {
+    void quantize_wte_q8_0(bool free_fp32) {
+        const int V = cfg.vocab_size;
+        const int D = cfg.d_model;
+        const int nb = num_q8_blocks(D);
+        wte_i8.resize(wte.size());
+        wte_scales.resize(static_cast<size_t>(V) * nb);
+        for (int v = 0; v < V; ++v) {
+            quantize_q8_0_row(
+                &wte[static_cast<size_t>(v) * D],
+                D,
+                &wte_i8[static_cast<size_t>(v) * D],
+                &wte_scales[static_cast<size_t>(v) * nb]);
+        }
+        if (free_fp32) {
+            std::vector<float>().swap(wte);
+        }
+    }
+
+    void load(const std::string& path, bool prepare_int8 = true, bool free_fp32 = false) {
         std::ifstream f(path, std::ios::binary);
         if (!f) throw std::runtime_error("Cannot open model file: " + path);
 
@@ -351,20 +487,7 @@ public:
         read_vec(f, wpe, static_cast<size_t>(cfg.max_seq_len) * cfg.d_model);
 
         if (prepare_int8) {
-            wte_i8.resize(wte.size());
-            wte_scales.resize(cfg.vocab_size);
-            for (int v = 0; v < cfg.vocab_size; ++v) {
-                const float* row = &wte[static_cast<size_t>(v) * cfg.d_model];
-                float ma = 0.0f;
-                for (int i = 0; i < cfg.d_model; ++i) ma = std::max(ma, std::abs(row[i]));
-                float s = (ma > 1e-8f) ? (ma / 127.0f) : 1.0f;
-                wte_scales[v] = s;
-                float inv = 1.0f / s;
-                for (int i = 0; i < cfg.d_model; ++i) {
-                    wte_i8[static_cast<size_t>(v) * cfg.d_model + i] =
-                        static_cast<int8_t>(std::clamp(static_cast<int>(std::round(row[i] * inv)), -127, 127));
-                }
-            }
+            quantize_wte_q8_0(free_fp32);
         }
 
         layers.resize(cfg.n_layer);
@@ -372,19 +495,32 @@ public:
             auto& lw = layers[l];
             read_vec(f, lw.ln1_g, cfg.d_model);
             read_vec(f, lw.ln1_b, cfg.d_model);
-            read_linear(f, lw.c_attn, 3 * cfg.d_model, cfg.d_model, prepare_int8);
-            read_linear(f, lw.c_proj, cfg.d_model, cfg.d_model, prepare_int8);
+            read_linear(f, lw.c_attn, 3 * cfg.d_model, cfg.d_model, prepare_int8, free_fp32);
+            read_linear(f, lw.c_proj, cfg.d_model, cfg.d_model, prepare_int8, free_fp32);
             read_vec(f, lw.ln2_g, cfg.d_model);
             read_vec(f, lw.ln2_b, cfg.d_model);
-            read_linear(f, lw.fc, cfg.d_ff, cfg.d_model, prepare_int8);
-            read_linear(f, lw.proj, cfg.d_model, cfg.d_ff, prepare_int8);
+            read_linear(f, lw.fc, cfg.d_ff, cfg.d_model, prepare_int8, free_fp32);
+            read_linear(f, lw.proj, cfg.d_model, cfg.d_ff, prepare_int8, free_fp32);
         }
         read_vec(f, ln_f_g, cfg.d_model);
         read_vec(f, ln_f_b, cfg.d_model);
         if (!f) throw std::runtime_error("Unexpected EOF reading checkpoint: " + path);
     }
 
+    static size_t fp32_model_bytes_from_cfg(const Config& c) {
+        size_t total = (static_cast<size_t>(c.vocab_size) * c.d_model +
+                        static_cast<size_t>(c.max_seq_len) * c.d_model +
+                        static_cast<size_t>(2) * c.d_model) * sizeof(float);
+        size_t per_layer = static_cast<size_t>(4) * c.d_model * sizeof(float) +
+                           LinearLayer::fp32_bytes_for(3 * c.d_model, c.d_model) +
+                           LinearLayer::fp32_bytes_for(c.d_model, c.d_model) +
+                           LinearLayer::fp32_bytes_for(c.d_ff, c.d_model) +
+                           LinearLayer::fp32_bytes_for(c.d_model, c.d_ff);
+        return total + static_cast<size_t>(c.n_layer) * per_layer;
+    }
+
     size_t fp32_model_bytes() const {
+        if (wte.empty()) return fp32_model_bytes_from_cfg(cfg);
         size_t total = (wte.size() + wpe.size() + ln_f_g.size() + ln_f_b.size()) * sizeof(float);
         for (const auto& l : layers) {
             total += (l.ln1_g.size() + l.ln1_b.size() + l.ln2_g.size() + l.ln2_b.size()) * sizeof(float);
@@ -394,7 +530,8 @@ public:
     }
 
     size_t int8_model_bytes() const {
-        size_t total = (wte.size() + wpe.size() + ln_f_g.size() + ln_f_b.size()) * sizeof(float);
+        size_t total = wte_i8.size() * sizeof(int8_t) +
+                       (wte_scales.size() + wpe.size() + ln_f_g.size() + ln_f_b.size()) * sizeof(float);
         for (const auto& l : layers) {
             total += (l.ln1_g.size() + l.ln1_b.size() + l.ln2_g.size() + l.ln2_b.size()) * sizeof(float);
             total += l.c_attn.int8_bytes() + l.c_proj.int8_bytes() + l.fc.int8_bytes() + l.proj.int8_bytes();
@@ -442,13 +579,12 @@ public:
 #endif
     }
 
-    void matvec(const LinearLayer& lin, const float* x, float* y, bool use_int8, int8_t* x_q_buf) const {
+    void matvec(const LinearLayer& lin, const float* x, float* y, bool use_int8, int8_t* x_q_buf, float* x_s_buf = nullptr) const {
         const int in_d = lin.in_dim;
         const int out_d = lin.out_dim;
 
         if (!use_int8) {
             parallel_for_rows(out_d, [&](int r0, int r1) {
-                // 4-row loop tiling for register reuse on x
                 int o = r0;
                 if (opt_level == OptLevel::SCALAR) {
                     for (; o < r1; ++o) {
@@ -463,24 +599,29 @@ public:
             return;
         }
 
-        // Dynamic symmetric activation quantization to int8 for true int32 accumulation
-        float ma = 0.0f;
-        for (int i = 0; i < in_d; ++i) ma = std::max(ma, std::abs(x[i]));
-        float x_scale = (ma > 1e-8f) ? (ma / 127.0f) : 1.0f;
-        float inv_x = 1.0f / x_scale;
-        for (int i = 0; i < in_d; ++i) {
-            x_q_buf[i] = static_cast<int8_t>(std::clamp(static_cast<int>(std::round(x[i] * inv_x)), -127, 127));
+        // Dynamic Q8_0 (32-element block) activation quantization for true INT32 block accumulation
+        const int nb = lin.blocks_per_row();
+        std::vector<float> tmp_s;
+        float* x_scales = x_s_buf;
+        if (!x_scales) {
+            tmp_s.resize(nb);
+            x_scales = tmp_s.data();
         }
+        quantize_q8_0_row(x, in_d, x_q_buf, x_scales);
 
         parallel_for_rows(out_d, [&](int r0, int r1) {
             for (int o = r0; o < r1; ++o) {
-                int32_t acc = dot_int8_avx2(&lin.w_int8[static_cast<size_t>(o) * in_d], x_q_buf, in_d);
-                y[o] = static_cast<float>(acc) * (x_scale * lin.scales[o]) + lin.bias[o];
+                y[o] = dot_q8_0_avx2(
+                    &lin.w_int8[static_cast<size_t>(o) * in_d],
+                    &lin.scales[static_cast<size_t>(o) * nb],
+                    x_q_buf,
+                    x_scales,
+                    in_d) + lin.bias[o];
             }
         });
     }
 
-    void lm_head_matvec(const float* x, float* logits, bool use_int8, int8_t* x_q_buf) const {
+    void lm_head_matvec(const float* x, float* logits, bool use_int8, int8_t* x_q_buf, float* x_s_buf = nullptr) const {
         const int V = cfg.vocab_size;
         const int D = cfg.d_model;
         if (!use_int8) {
@@ -491,17 +632,22 @@ public:
                 }
             });
         } else {
-            float ma = 0.0f;
-            for (int i = 0; i < D; ++i) ma = std::max(ma, std::abs(x[i]));
-            float x_scale = (ma > 1e-8f) ? (ma / 127.0f) : 1.0f;
-            float inv_x = 1.0f / x_scale;
-            for (int i = 0; i < D; ++i) {
-                x_q_buf[i] = static_cast<int8_t>(std::clamp(static_cast<int>(std::round(x[i] * inv_x)), -127, 127));
+            const int nb = num_q8_blocks(D);
+            std::vector<float> tmp_s;
+            float* x_scales = x_s_buf;
+            if (!x_scales) {
+                tmp_s.resize(nb);
+                x_scales = tmp_s.data();
             }
+            quantize_q8_0_row(x, D, x_q_buf, x_scales);
             parallel_for_rows(V, [&](int r0, int r1) {
                 for (int v = r0; v < r1; ++v) {
-                    int32_t acc = dot_int8_avx2(&wte_i8[static_cast<size_t>(v) * D], x_q_buf, D);
-                    logits[v] = static_cast<float>(acc) * (x_scale * wte_scales[v]);
+                    logits[v] = dot_q8_0_avx2(
+                        &wte_i8[static_cast<size_t>(v) * D],
+                        &wte_scales[static_cast<size_t>(v) * nb],
+                        x_q_buf,
+                        x_scales,
+                        D);
                 }
             });
         }
@@ -514,14 +660,23 @@ public:
         const int HD = D / H;
         const float inv_sqrt_hd = 1.0f / std::sqrt(static_cast<float>(HD));
 
-        const float* tok_emb = &wte[static_cast<size_t>(token_id) * D];
         const float* pos_emb = &wpe[static_cast<size_t>(pos) * D];
-        for (int i = 0; i < D; ++i) sb.x[i] = tok_emb[i] + pos_emb[i];
+        if (!use_int8 || !wte.empty()) {
+            const float* tok_emb = &wte[static_cast<size_t>(token_id) * D];
+            for (int i = 0; i < D; ++i) sb.x[i] = tok_emb[i] + pos_emb[i];
+        } else {
+            const int nb = num_q8_blocks(D);
+            const int8_t* tok_q = &wte_i8[static_cast<size_t>(token_id) * D];
+            const float* tok_s = &wte_scales[static_cast<size_t>(token_id) * nb];
+            for (int i = 0; i < D; ++i) {
+                sb.x[i] = static_cast<float>(tok_q[i]) * tok_s[i / Q8_BLOCK_SIZE] + pos_emb[i];
+            }
+        }
 
         for (int l = 0; l < cfg.n_layer; ++l) {
             const auto& lw = layers[l];
             layernorm(sb.x.data(), lw.ln1_g.data(), lw.ln1_b.data(), sb.xn.data(), D);
-            matvec(lw.c_attn, sb.xn.data(), sb.qkv.data(), use_int8, sb.x_q.data());
+            matvec(lw.c_attn, sb.xn.data(), sb.qkv.data(), use_int8, sb.x_q.data(), sb.x_scales.data());
 
             const float* q_all = sb.qkv.data();
             const float* k_all = sb.qkv.data() + D;
@@ -533,58 +688,66 @@ public:
 
                 const float* qh = q_all + off;
                 float* sc = sb.scores.data();
+                const size_t base_off = cache.offset(l, h, 0);
 
                 if (!cache.quant_kv) {
+                    const float* k_base = cache.k_fp32.data() + base_off;
                     for (int t = 0; t <= pos; ++t) {
-                        const float* kh = &cache.k_fp32[cache.offset(l, h, t)];
+                        const float* kh = k_base + static_cast<size_t>(t) * HD;
                         float dot = (opt_level == OptLevel::SCALAR) ? dot_fp32_scalar(qh, kh, HD) : dot_fp32_avx2(qh, kh, HD);
                         sc[t] = dot * inv_sqrt_hd;
                     }
                     softmax_inplace(sc, pos + 1);
                     float* out_h = sb.attn_out.data() + off;
                     std::fill(out_h, out_h + HD, 0.0f);
+                    const float* v_base = cache.v_fp32.data() + base_off;
                     for (int t = 0; t <= pos; ++t) {
                         const float w = sc[t];
-                        const float* vh = &cache.v_fp32[cache.offset(l, h, t)];
-                        for (int i = 0; i < HD; ++i) out_h[i] += w * vh[i];
+                        const float* vh = v_base + static_cast<size_t>(t) * HD;
+                        if (opt_level == OptLevel::SCALAR) {
+                            for (int i = 0; i < HD; ++i) out_h[i] += w * vh[i];
+                        } else {
+                            axpy_fp32_avx2(out_h, w, vh, HD);
+                        }
                     }
                 } else {
+                    const size_t base_soff = cache.scale_offset(l, h, 0);
+                    const int8_t* k_base = cache.k_int8.data() + base_off;
+                    const float* ks_base = cache.k_scale.data() + base_soff;
                     for (int t = 0; t <= pos; ++t) {
-                        size_t koff = cache.offset(l, h, t);
-                        float ks = cache.k_scale[cache.scale_offset(l, h, t)];
-                        float dot = 0.0f;
-                        for (int i = 0; i < HD; ++i) dot += qh[i] * (static_cast<float>(cache.k_int8[koff + i]) * ks);
-                        sc[t] = dot * inv_sqrt_hd;
+                        const int8_t* kh = k_base + static_cast<size_t>(t) * HD;
+                        float dot = dot_fp32_int8_avx2(qh, kh, HD);
+                        sc[t] = dot * (ks_base[t] * inv_sqrt_hd);
                     }
                     softmax_inplace(sc, pos + 1);
                     float* out_h = sb.attn_out.data() + off;
                     std::fill(out_h, out_h + HD, 0.0f);
+                    const int8_t* v_base = cache.v_int8.data() + base_off;
+                    const float* vs_base = cache.v_scale.data() + base_soff;
                     for (int t = 0; t <= pos; ++t) {
-                        size_t voff = cache.offset(l, h, t);
-                        float w_vs = sc[t] * cache.v_scale[cache.scale_offset(l, h, t)];
-                        for (int i = 0; i < HD; ++i) out_h[i] += w_vs * static_cast<float>(cache.v_int8[voff + i]);
+                        axpy_int8_avx2(out_h, sc[t] * vs_base[t], v_base + static_cast<size_t>(t) * HD, HD);
                     }
                 }
             }
 
-            matvec(lw.c_proj, sb.attn_out.data(), sb.proj.data(), use_int8, sb.x_q.data());
+            matvec(lw.c_proj, sb.attn_out.data(), sb.proj.data(), use_int8, sb.x_q.data(), sb.x_scales.data());
             for (int i = 0; i < D; ++i) sb.x[i] += sb.proj[i];
 
             layernorm(sb.x.data(), lw.ln2_g.data(), lw.ln2_b.data(), sb.xn.data(), D);
-            matvec(lw.fc, sb.xn.data(), sb.ff_hid.data(), use_int8, sb.x_q.data());
+            matvec(lw.fc, sb.xn.data(), sb.ff_hid.data(), use_int8, sb.x_q.data(), sb.x_scales.data());
             for (int i = 0; i < cfg.d_ff; ++i) sb.ff_hid[i] = gelu_new(sb.ff_hid[i]);
-            matvec(lw.proj, sb.ff_hid.data(), sb.ff_out.data(), use_int8, sb.x_q.data());
+            matvec(lw.proj, sb.ff_hid.data(), sb.ff_out.data(), use_int8, sb.x_q.data(), sb.x_scales.data());
             for (int i = 0; i < D; ++i) sb.x[i] += sb.ff_out[i];
         }
 
         cache.len = pos + 1;
         if (compute_logits) {
             layernorm(sb.x.data(), ln_f_g.data(), ln_f_b.data(), sb.xn.data(), D);
-            lm_head_matvec(sb.xn.data(), sb.logits.data(), use_int8, sb.x_q.data());
+            lm_head_matvec(sb.xn.data(), sb.logits.data(), use_int8, sb.x_q.data(), sb.x_scales.data());
         }
     }
 
-    // Batched prefill pass over prompt tokens
+    // Sequential prefill pass over prompt tokens (calls decode_step() per token)
     double prefill(const std::vector<int>& tokens, KVCache& cache, ScratchBuffers& sb, bool use_int8) const {
         auto t0 = std::chrono::steady_clock::now();
         for (size_t i = 0; i < tokens.size(); ++i) {
@@ -596,55 +759,26 @@ public:
     }
 };
 
-struct SampleResult {
-    int token = 0;
-    float entropy_bits = 0.0f;
-    float top1_prob = 0.0f;
-    float sampled_prob = 0.0f;
-    int sampled_rank = 1;
-    std::vector<std::pair<int, float>> top5;
-};
-
-inline SampleResult sample_logits(const std::vector<float>& logits, float temp, int top_k, float top_p, float min_p, std::mt19937_64& rng) {
+// Zero-allocation sampler reusing preallocated scratch items and SampleResult::top5
+inline void sample_logits_into(
+    const std::vector<float>& logits,
+    float temp,
+    int top_k,
+    float top_p,
+    float min_p,
+    std::mt19937_64& rng,
+    std::vector<std::pair<float, int>>& items,
+    SampleResult& res) {
     const int V = static_cast<int>(logits.size());
-    SampleResult res;
+    if (static_cast<int>(items.size()) < V) items.resize(V);
+    res.top5.clear();
 
-    if (temp <= 1e-5f) {
-        // Greedy argmax token, while reporting true T=1.0 softmax distribution for honest telemetry
-        std::vector<std::pair<float, int>> items(V);
-        float max_l = -1e30f;
-        for (int i = 0; i < V; ++i) {
-            float v = logits[i];
-            items[i] = {v, i};
-            max_l = std::max(max_l, v);
-        }
-        float sum_e = 0.0f;
-        for (int i = 0; i < V; ++i) {
-            items[i].first = std::exp(items[i].first - max_l);
-            sum_e += items[i].first;
-        }
-        float entropy = 0.0f;
-        float inv_sum = 1.0f / sum_e;
-        for (int i = 0; i < V; ++i) {
-            float p = items[i].first * inv_sum;
-            items[i].first = p;
-            if (p > 1e-12f) entropy -= p * std::log2(p);
-        }
-        std::partial_sort(items.begin(), items.begin() + std::min(5, V), items.end(),
-                          [](const auto& a, const auto& b) { return a.first > b.first; });
-        res.token = items[0].second;
-        res.entropy_bits = entropy;
-        res.top1_prob = items[0].first;
-        res.sampled_prob = items[0].first;
-        res.sampled_rank = 1;
-        for (int i = 0; i < std::min(5, V); ++i) res.top5.push_back({items[i].second, items[i].first});
-        return res;
-    }
+    const bool is_greedy = (temp <= 1e-5f);
+    const float inv_t = is_greedy ? 1.0f : (1.0f / temp);
 
-    std::vector<std::pair<float, int>> items(V);
     float max_l = -1e30f;
     for (int i = 0; i < V; ++i) {
-        float v = logits[i] / temp;
+        float v = logits[i] * inv_t;
         items[i] = {v, i};
         max_l = std::max(max_l, v);
     }
@@ -662,12 +796,21 @@ inline SampleResult sample_logits(const std::vector<float>& logits, float temp, 
         if (p > 1e-12f) entropy -= p * std::log2(p);
     }
 
-    std::partial_sort(items.begin(), items.begin() + std::min(V, std::max(5, top_k > 0 ? top_k : 64)), items.end(),
+    const int sort_k = is_greedy ? std::min(5, V) : std::min(V, std::max(5, top_k > 0 ? top_k : 64));
+    std::partial_sort(items.begin(), items.begin() + sort_k, items.begin() + V,
                       [](const auto& a, const auto& b) { return a.first > b.first; });
 
     res.entropy_bits = entropy;
     res.top1_prob = items[0].first;
     for (int i = 0; i < std::min(5, V); ++i) res.top5.push_back({items[i].second, items[i].first});
+
+    if (is_greedy) {
+        // Greedy argmax token, while reporting true T=1.0 softmax distribution for honest telemetry
+        res.token = items[0].second;
+        res.sampled_prob = items[0].first;
+        res.sampled_rank = 1;
+        return;
+    }
 
     int limit = (top_k > 0 && top_k < V) ? top_k : std::min(V, 64);
     float min_thresh = min_p * res.top1_prob;
@@ -695,6 +838,13 @@ inline SampleResult sample_logits(const std::vector<float>& logits, float temp, 
             break;
         }
     }
+}
+
+inline SampleResult sample_logits(const std::vector<float>& logits, float temp, int top_k, float top_p, float min_p, std::mt19937_64& rng) {
+    std::vector<std::pair<float, int>> items(logits.size());
+    SampleResult res;
+    res.top5.reserve(5);
+    sample_logits_into(logits, temp, top_k, top_p, min_p, rng, items, res);
     return res;
 }
 
