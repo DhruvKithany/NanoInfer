@@ -50,23 +50,26 @@ static void test_int8_quant_roundtrip_and_gemm() {
     for (float& v : lin.w_fp32) v = dist(rng);
     lin.quantize_from_fp32();
 
-    // Check max round-trip weight error bound (<= scale / 2)
+    // Check max round-trip weight error bound per Q8_0 32-element block (<= block_scale / 2)
+    const int nb = lin.blocks_per_row();
     for (int o = 0; o < 32; ++o) {
-        float s = lin.scales[o];
         for (int i = 0; i < 64; ++i) {
+            float s = lin.scales[o * nb + i / Q8_BLOCK_SIZE];
             float rec = static_cast<float>(lin.w_int8[o * 64 + i]) * s;
             CHECK(std::abs(rec - lin.w_fp32[o * 64 + i]) <= s * 0.55f + 1e-6f);
         }
     }
 
-    // Check INT8 matvec vs FP32 matvec cosine similarity
-    std::vector<float> x(64), y_fp(32), y_i8(32);
+    // Check Q8_0 matvec vs FP32 matvec cosine similarity
+    std::vector<float> x(64), y_fp(32), y_i8(32), x_scales(nb);
     for (float& v : x) v = dist(rng);
+    // Inject an outlier channel to verify block quantization isolates it
+    x[5] = 25.0f;
     std::vector<int8_t> xq(64);
     GPT2Model model;
     model.opt_level = OptLevel::AVX2_SIMD;
-    model.matvec(lin, x.data(), y_fp.data(), false, xq.data());
-    model.matvec(lin, x.data(), y_i8.data(), true, xq.data());
+    model.matvec(lin, x.data(), y_fp.data(), false, xq.data(), x_scales.data());
+    model.matvec(lin, x.data(), y_i8.data(), true, xq.data(), x_scales.data());
 
     double dot = 0, n1 = 0, n2 = 0;
     for (int i = 0; i < 32; ++i) {
@@ -75,8 +78,51 @@ static void test_int8_quant_roundtrip_and_gemm() {
         n2 += y_i8[i] * y_i8[i];
     }
     double cos_sim = dot / (std::sqrt(n1) * std::sqrt(n2));
-    CHECK(cos_sim > 0.998);
+    CHECK(cos_sim > 0.999);
+
+    // Check freeing FP32 weights drops w_fp32 storage and int8_model_bytes excludes FP32 wte
+    lin.quantize_from_fp32(true);
+    CHECK(lin.w_fp32.empty() && lin.w_fp32.capacity() == 0);
     std::cout << "[PASS] test_int8_quant_roundtrip_and_gemm (cos_sim=" << cos_sim << ")\n";
+}
+
+static void test_kv_int8_avx2_kernels() {
+    std::mt19937 rng(42);
+    std::normal_distribution<float> dist(0.0f, 1.0f);
+    std::vector<float> q(64), out_ref(64, 0.25f), out_avx(64, 0.25f);
+    std::vector<int8_t> kv(64);
+    for (int i = 0; i < 64; ++i) {
+        q[i] = dist(rng);
+        kv[i] = static_cast<int8_t>(std::clamp(static_cast<int>(std::round(dist(rng) * 30.0f)), -127, 127));
+    }
+    float dot_ref = 0.0f;
+    for (int i = 0; i < 64; ++i) dot_ref += q[i] * static_cast<float>(kv[i]);
+    float dot_avx = dot_fp32_int8_avx2(q.data(), kv.data(), 64);
+    CHECK(std::abs(dot_ref - dot_avx) < 1e-4f);
+
+    float w_vs = 0.017f;
+    for (int i = 0; i < 64; ++i) out_ref[i] += w_vs * static_cast<float>(kv[i]);
+    axpy_int8_avx2(out_avx.data(), w_vs, kv.data(), 64);
+    for (int i = 0; i < 64; ++i) {
+        CHECK(std::abs(out_ref[i] - out_avx[i]) < 1e-5f);
+    }
+    std::cout << "[PASS] test_kv_int8_avx2_kernels\n";
+}
+
+static void test_int8_model_bytes_excludes_fp32_wte() {
+    GPT2Model m;
+    m.cfg = {64, 16, 1, 2, 32, 64};
+    m.wte.assign(64 * 32, 0.1f);
+    m.wpe.assign(16 * 32, 0.0f);
+    m.ln_f_g.assign(32, 1.0f);
+    m.ln_f_b.assign(32, 0.0f);
+    m.quantize_wte_q8_0(true);
+    CHECK(m.wte.empty() && m.wte.capacity() == 0);
+    size_t expected_wte_q8 = static_cast<size_t>(64) * 32 * sizeof(int8_t) + static_cast<size_t>(64) * 1 * sizeof(float);
+    size_t expected_total = expected_wte_q8 + (m.wpe.size() + m.ln_f_g.size() + m.ln_f_b.size()) * sizeof(float);
+    CHECK(m.int8_model_bytes() == expected_total);
+    CHECK(m.int8_model_bytes() < m.fp32_model_bytes());
+    std::cout << "[PASS] test_int8_model_bytes_excludes_fp32_wte\n";
 }
 
 static void test_sampling_and_rng_reproducibility() {
@@ -91,6 +137,17 @@ static void test_sampling_and_rng_reproducibility() {
     // Greedy check
     auto sg = sample_logits(logits, 0.0f, 3, 0.95f, 0.05f, r1);
     CHECK(sg.token == 0);
+
+    // Zero-alloc buffer reuse check
+    std::vector<std::pair<float, int>> items(logits.size());
+    SampleResult sr;
+    sr.top5.reserve(5);
+    const auto* items_ptr = items.data();
+    const size_t top5_cap = sr.top5.capacity();
+    sample_logits_into(logits, 0.8f, 3, 0.95f, 0.05f, r1, items, sr);
+    sample_logits_into(logits, 0.0f, 3, 0.95f, 0.05f, r1, items, sr);
+    CHECK(items.data() == items_ptr);
+    CHECK(sr.top5.capacity() == top5_cap);
     std::cout << "[PASS] test_sampling_and_rng_reproducibility\n";
 }
 
@@ -150,6 +207,8 @@ int main() {
     test_softmax_numerical_stability();
     test_gelu();
     test_int8_quant_roundtrip_and_gemm();
+    test_kv_int8_avx2_kernels();
+    test_int8_model_bytes_excludes_fp32_wte();
     test_sampling_and_rng_reproducibility();
     test_kv_cache_and_causal_mask_tiny_model();
     std::cout << "All NanoInfer C++ unit tests passed!\n";

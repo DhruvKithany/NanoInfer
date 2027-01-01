@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -38,3 +39,51 @@ jobs:
 
       - name: Run C++ Unit Tests
         run: ctest --test-dir build --output-on-failure
+
+  trace-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Recorded Traces & Schema
+        run: python3 tests/test_traces.py
+
+  verify-hf-parity:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache HuggingFace GPT-2 weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-gpt2-124m-v1
+
+      - name: Install Python dependencies (CPU-only PyTorch)
+        run: |
+          pip install --no-cache-dir numpy transformers
+          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
+
+      - name: Configure & Build Release
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      - name: Export GPT-2 124M checkpoint & tokenizer
+        run: python3 scripts/export_gpt2.py
+
+      - name: Run HuggingFace Parity Verification
+        env:
+          NANOINFER_EXE: ${{ github.workspace }}/build/nanoinfer
+        run: python3 tests/verify_hf.py

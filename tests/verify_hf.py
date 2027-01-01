@@ -11,7 +11,9 @@ import torch
 from transformers import AutoTokenizer, GPT2LMHeadModel
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "build", "nanoinfer.exe")
+EXE = os.environ.get("NANOINFER_EXE") or os.path.join(
+    ROOT, "build", "nanoinfer.exe" if os.name == "nt" else "nanoinfer"
+)
 MODEL = os.path.join(ROOT, "models", "gpt2_fp32.bin")
 TOK = os.path.join(ROOT, "models", "gpt2_tokenizer.bin")
 
