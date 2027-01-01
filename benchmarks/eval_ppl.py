@@ -10,7 +10,8 @@ from datasets import load_dataset
 from transformers import AutoTokenizer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "build", "nanoinfer.exe")
+_DEFAULT_EXE = os.path.join(ROOT, "build", "nanoinfer.exe" if os.name == "nt" else "nanoinfer")
+EXE = os.environ.get("NANOINFER_EXE", _DEFAULT_EXE)
 MODEL = os.path.join(ROOT, "models", "gpt2_fp32.bin")
 TOK = os.path.join(ROOT, "models", "gpt2_tokenizer.bin")
 

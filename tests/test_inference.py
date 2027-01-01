@@ -4,12 +4,13 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "nanoinfer.exe")
+_DEFAULT_EXE = os.path.join(ROOT, "nanoinfer_toy.exe" if os.name == "nt" else "nanoinfer_toy")
+EXE = os.environ.get("NANOINFER_TOY_EXE", _DEFAULT_EXE)
 
 
 class TestNanoInfer(unittest.TestCase):
     def test_binary_exists(self):
-        self.assertTrue(os.path.exists(EXE), "nanoinfer.exe must be compiled")
+        self.assertTrue(os.path.exists(EXE), f"{os.path.basename(EXE)} must be compiled (make)")
 
     def test_kv_cache_and_int8_accuracy(self):
         res = subprocess.run([EXE, "--verify"], capture_output=True, text=True, check=True)
