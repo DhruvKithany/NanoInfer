@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NanoInfer recorded-trace inspector</title>
+  <meta name="description" content="Recorded-trace logit inspector for NanoInfer, a zero-dependency C++20 GPT-2 124M CPU inference engine. Replays 11 recorded runs; does not run inference in the browser.">
+  <meta name="theme-color" content="#F7F3EA">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23F7F3EA'/%3E%3Crect x='4' y='24' width='24' height='2' fill='%231A1712'/%3E%3Crect x='11' y='8' width='10' height='14' fill='%23F3DCD6'/%3E%3Crect x='11' y='22' width='10' height='2' fill='%23B3261E'/%3E%3Ctext x='16' y='19' font-family='Georgia,serif' font-size='13' text-anchor='middle' fill='%231A1712'%3EN%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --paper: #F7F3EA;
+      --paper-deep: #EFE8D8;
+      --ink: #1A1712;
+      --ink-soft: #4A4438;
+      --ink-faint: #8A8171;
+      --rule: #C9BFA9;
+      --rule-strong: #1A1712;
+      --red: #B3261E;
+      --blue: #1D4E9E;
+      --red-wash: #F3DCD6;
+
+      --font-text: Georgia, "Times New Roman", serif;
+      --font-data: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --font-ui: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+    }
+
+    a {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-thickness: 1px;
+    }
+
+    a:hover, a:focus-visible {
+      background: var(--ink);
+      color: var(--paper);
+      text-decoration: none;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 8px 12px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      z-index: 100;
+    }
+
+    .skip-link:focus {
+      left: 16px;
+      top: 16px;
+    }
+
+    .page {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+    }
+
+    @media (max-width: 640px) {
+      .page {
+        padding: 16px 16px 40px;
+      }
+    }
+
+    /* 4.1 Header */
+    .doc-head {
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--rule-strong);
+    }
+
+    .head-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .doc-title {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: 28px;
+      font-weight: 400;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+
+    .head-spec {
+      font-family: var(--font-data);
+      font-size: 13px;
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .head-honesty {
+      margin: 8px 0 10px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink-soft);
+      max-width: 78ch;
+    }
+
+    .head-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+    }
+
+    /* 4.2 Trace selector */
+    .trace-section {
+      padding: 16px 0 14px;
+    }
+
+    .trace-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .trace-label {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .trace-select {
+      appearance: auto;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--ink);
+      padding: 6px 10px;
+      font-family: var(--font-data);
+      font-size: 13px;
+      max-width: 100%;
+      min-width: 280px;
+      flex: 1 1 320px;
+      max-width: 560px;
+    }
+
+    .spec-line {
+      margin: 10px 0 0;
+      font-family: var(--font-data);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .error-note {
+      margin: 8px 0 0;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--red);
+    }
+
+    /* 4.3 Token tape (the hero) */
+    .tape-band {
+      background: var(--paper-deep);
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      padding: 20px 16px 18px;
+    }
+
+    .tape-prose {
+      font-family: var(--font-text);
+      font-size: 22px;
+      line-height: 1.9;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    @media (max-width: 640px) {
+      .tape-prose {
+        font-size: 19px;
+        line-height: 1.85;
+      }
+    }
+
+    .tok-prompt {
+      color: var(--ink-soft);
+    }
+
+    .tok-btn {
+      display: inline;
+      position: relative;
+      background: transparent;
+      border: 0;
+      padding: 1px 0 2px;
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: inherit;
+      line-height: inherit;
+      color: var(--ink);
+      cursor: pointer;
+      vertical-align: baseline;
+      text-align: left;
+      border-bottom: 1px solid transparent;
+    }
+
+    .tok-btn.tok-ws {
+      color: var(--ink-faint);
+      font-family: var(--font-data);
+      font-size: 0.72em;
+      padding: 0 2px;
+    }
+
+    .tok-dot {
+      color: var(--ink-faint);
+      font-family: var(--font-ui);
+      font-size: 0.85em;
+      padding: 0 1px;
+    }
+
+    .tok-btn.ent-low {
+      border-bottom: 1px solid transparent;
+    }
+
+    .tok-btn.ent-mid {
+      border-bottom: 1px solid var(--ink);
+    }
+
+    .tok-btn.ent-high {
+      border-bottom: 2px solid var(--ink);
+    }
+
+    .tok-btn.ent-peak {
+      border-bottom: 2px solid var(--red);
+    }
+
+    .tok-btn:hover {
+      background: var(--red-wash);
+    }
+
+    .tok-btn.is-active {
+      background: var(--red-wash);
+      border-bottom: 2px solid var(--red);
+    }
+
+    .tok-btn.is-active::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -6px;
+      width: 2px;
+      height: 6px;
+      background: var(--red);
+      transform: translateX(-50%);
+    }
+
+    .tok-tick {
+      display: inline-block;
+      width: 1px;
+      height: 4px;
+      background: var(--rule);
+      vertical-align: -2px;
+      margin: 0;
+    }
+
+    .tape-key {
+      margin: 12px 0 0;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      color: var(--ink-faint);
+    }
+
+    /* Stepper row */
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 0 0;
+    }
+
+    .btn {
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--ink);
+      padding: 6px 12px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .btn:active:not(:disabled) {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .btn:disabled {
+      color: var(--ink-faint);
+      border-color: var(--rule);
+      cursor: default;
+    }
+
+    .step-readout {
+      font-family: var(--font-data);
+      font-size: 13px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      margin-left: 8px;
+    }
+
+    .kb-hint {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      color: var(--ink-faint);
+      margin-left: auto;
+    }
+
+    @media (max-width: 720px) {
+      .kb-hint {
+        margin-left: 0;
+        width: 100%;
+      }
+    }
+
+    /* Section structure */
+    .section {
+      margin-top: 40px;
+      border-top: 1px solid var(--rule);
+      padding-top: 12px;
+    }
+
+    .sec-label {
+      margin: 0 0 12px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* 4.6 Two columns below tape */
+    .inspect-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+      gap: 32px;
+      align-items: start;
+      margin-top: 32px;
+    }
+
+    @media (max-width: 860px) {
+      .inspect-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+      }
+    }
+
+    .col-block {
+      border-top: 1px solid var(--rule);
+      padding-top: 12px;
+      min-width: 0;
+    }
+
+    /* 4.4 Step ledger */
+    .ledger-summary {
+      margin: 0 0 10px;
+      font-family: var(--font-data);
+      font-size: 13px;
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-data);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ledger-table th {
+      background: var(--paper-deep);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: left;
+      padding: 6px 6px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .ledger-table th.num,
+    .ledger-table td.num {
+      text-align: right;
+    }
+
+    .ledger-table td {
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: middle;
+    }
+
+    .ledger-table tr.is-sampled td {
+      color: var(--red);
+    }
+
+    .ledger-table tr.is-tail td {
+      color: var(--ink-soft);
+    }
+
+    .ledger-tok {
+      max-width: 130px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .top1-mark {
+      color: var(--blue);
+      margin-right: 4px;
+    }
+
+    .bar-cell {
+      width: 96px;
+      min-width: 72px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      background: var(--paper-deep);
+    }
+
+    .bar-fill {
+      height: 6px;
+      background: var(--ink);
+    }
+
+    .is-top1 .bar-fill {
+      background: var(--blue);
+    }
+
+    .is-sampled .bar-fill {
+      background: var(--red);
+    }
+
+    .is-tail .bar-fill {
+      background: var(--ink-faint);
+    }
+
+    .ledger-legend {
+      margin: 10px 0 0;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      color: var(--ink-faint);
+      max-width: 65ch;
+    }
+
+    /* 4.5 Strip charts */
+    .chart-block + .chart-block {
+      margin-top: 20px;
+    }
+
+    .chart-title {
+      margin: 0 0 6px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .chart-svg {
+      display: block;
+      width: 100%;
+      height: 120px;
+      background: var(--paper);
+      cursor: crosshair;
+      overflow: visible;
+    }
+
+    .chart-svg:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .chart-note {
+      margin: 8px 0 0;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      color: var(--ink-faint);
+    }
+
+    /* 4.7 Benchmarks table */
+    .bench-wrap {
+      overflow-x: auto;
+    }
+
+    .bench-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-data);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      min-width: 560px;
+    }
+
+    .bench-table th {
+      background: var(--paper-deep);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: left;
+      padding: 8px 10px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .bench-table th.num,
+    .bench-table td.num {
+      text-align: right;
+    }
+
+    .bench-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--rule);
+      color: var(--ink);
+    }
+
+    .bench-table tr.is-active-cfg td:first-child {
+      border-left: 2px solid var(--red);
+      padding-left: 8px;
+    }
+
+    .trace-flag {
+      color: var(--red);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      margin-left: 8px;
+    }
+
+    .method-note {
+      margin: 12px 0 0;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--ink-faint);
+      max-width: 78ch;
+    }
+
+    .ppl-note {
+      margin: 10px 0 0;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--ink-soft);
+      max-width: 78ch;
+    }
+
+    /* 4.8 Footer */
+    .doc-foot {
+      margin-top: 40px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--ink-faint);
+    }
+
+    .doc-foot p {
+      margin: 0 0 4px;
+    }
+
+    .doc-foot code {
+      font-family: var(--font-data);
+      font-size: 12px;
+      color: var(--ink-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @media print {
+      .stepper-row, .kb-hint, .skip-link {
+        display: none;
+      }
+      .page {
+        max-width: none;
+        padding: 0;
+      }
+      .inspect-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#tape" class="skip-link">Skip to token tape</a>
+
+  <div class="page">
+    <header class="doc-head">
+      <div class="head-row">
+        <h1 class="doc-title">NanoInfer</h1>
+        <span class="head-spec">GPT-2 124M, C++20, recorded traces</span>
+      </div>
+      <p class="head-honesty">Recorded-trace inspector. It replays 11 runs recorded by the native binary (logits, entropy, Top-5 per step). It does not run the model in your browser.</p>
+      <nav class="head-links" aria-label="Links">
+        <a href="https://github.com/DhruvKithany/NanoInfer" target="_blank" rel="noopener noreferrer">GitHub repo</a>
+        <a href="https://github.com/DhruvKithany/NanoInfer#benchmarks" target="_blank" rel="noopener noreferrer">README benchmarks</a>
+        <a href="./schema.json">Trace schema (JSON)</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="trace-section" aria-label="Trace selection">
+        <div class="trace-row">
+          <label for="sel-trace" class="trace-label">Trace</label>
+          <select id="sel-trace" class="trace-select"></select>
+        </div>
+        <p class="spec-line" id="spec-line">Loading manifest...</p>
+        <p class="error-note" id="error-note" hidden></p>
+      </section>
+
+      <section id="tape" class="tape-band" aria-label="Recorded token tape">
+        <div class="tape-prose" id="tape-prose" role="group" aria-label="Prompt and generated tokens"></div>
+        <p class="tape-key">Prompt tokens are muted. Underline thickness encodes entropy (none low, 1px mid, 2px high, red peak). Active step is tinted red.</p>
+      </section>
+
+      <div class="stepper-row" role="group" aria-label="Step controls">
+        <button type="button" class="btn" id="btn-first">First</button>
+        <button type="button" class="btn" id="btn-prev">Prev</button>
+        <button type="button" class="btn" id="btn-next">Next</button>
+        <button type="button" class="btn" id="btn-peak">Peak entropy</button>
+        <span class="step-readout" id="step-readout">Step 1 of 32</span>
+        <span class="kb-hint">Arrow keys, j and k, Home and End, e for peak</span>
+      </div>
+      <div id="sr-status" class="sr-only" aria-live="polite"></div>
+
+      <div class="inspect-grid">
+        <section class="col-block" aria-labelledby="ledger-heading">
+          <h2 class="sec-label" id="ledger-heading">Step ledger</h2>
+          <p class="ledger-summary" id="ledger-summary">Loading...</p>
+          <table class="ledger-table" aria-label="Top-5 candidate probabilities and tail mass">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Token</th>
+                <th class="num">Token id</th>
+                <th class="num">Probability</th>
+                <th>Bar</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-body"></tbody>
+          </table>
+          <p class="ledger-legend">Blue square marks Top-1; red marks the sampled token. Bars show probability from 0 to 100%. Probabilities are shown, not raw logits.</p>
+        </section>
+
+        <section class="col-block" aria-labelledby="charts-heading">
+          <h2 class="sec-label" id="charts-heading">Signal by step</h2>
+          <div class="chart-block">
+            <p class="chart-title">Entropy by step (bits)</p>
+            <svg id="chart-entropy" class="chart-svg" role="img" tabindex="0" aria-label="Entropy in bits by decode step. Click or use arrow keys to change step."></svg>
+          </div>
+          <div class="chart-block">
+            <p class="chart-title">Top-1 probability by step</p>
+            <svg id="chart-top1" class="chart-svg" role="img" tabindex="0" aria-label="Top-1 probability in percent by decode step. Click or use arrow keys to change step."></svg>
+          </div>
+          <p class="chart-note">Click either chart to jump to a step. Vertical axis maximum reflects the actual trace peak.</p>
+        </section>
+      </div>
+
+      <section class="section" aria-labelledby="bench-heading">
+        <h2 class="sec-label" id="bench-heading">Benchmarks (Q8_0 canonical reference)</h2>
+        <div class="bench-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>Config</th>
+                <th class="num">Prefill tok/s</th>
+                <th class="num">Decode tok/s</th>
+                <th class="num">Speedup</th>
+                <th class="num">Peak RSS</th>
+              </tr>
+            </thead>
+            <tbody id="bench-body"></tbody>
+          </table>
+        </div>
+        <p class="method-note">Intel Core i9-12900H (14C/20T, 15.7 GB RAM), Windows 11, MinGW GCC 13.2.0, -O3 -march=native -mavx2 -mfma -fopenmp, thread cap min(hardware_concurrency, 8). 24-token sequential prompt prefill plus exact 23-step greedy decode (token 0 sampled before starting decode clock). Single-run measurements: hybrid P/E-core scheduling causes variance. Binary prints bytes/(1024*1024) labeled MB; values above are binary MiB. Note: checked-in INT8 traces predate Q8_0 and are labeled legacy INT8.</p>
+        <p class="ppl-note">WikiText-2 sample perplexity (N=15 next-token predictions): FP32 106.482, Q8_0 109.279 (+2.797), Q8_0 + KV-INT8 111.985 (+5.504). Quantization costs a measured amount of quality; it does not preserve it.</p>
+      </section>
+    </main>
+
+    <footer class="doc-foot">
+      <p>Recorded offline with native binary: <code>./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin --prompt "..." --max-tokens 32 --temp 0.8 --top-k 40 --top-p 0.95 --seed 42 --json-trace trace.json</code></p>
+      <p>Schema: <a href="./schema.json">visualizer/schema.json</a> (JSON Schema Draft 2020-12)</p>
+      <p>Source: <a href="https://github.com/DhruvKithany/NanoInfer" target="_blank" rel="noopener noreferrer">github.com/DhruvKithany/NanoInfer</a></p>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const REF_BENCH = [
+        { id: 'fp32-scalar', label: 'Scalar FP32 (--opt 0)', prefill: 17.63, decode: 12.69, speedup: '1.00x', rss: '561.2 MiB' },
+        { id: 'fp32-avx2', label: 'AVX2 FMA FP32 (--opt 1)', prefill: 52.12, decode: 29.88, speedup: '2.35x', rss: '561.2 MiB' },
+        { id: 'fp32-avx2mt', label: 'AVX2 + OpenMP FP32 (--opt 2)', prefill: 69.76, decode: 41.02, speedup: '3.23x', rss: '561.4 MiB' },
+        { id: 'q8-gemm', label: 'Q8_0 GEMM (--int8)', prefill: 106.64, decode: 52.64, speedup: '4.15x', rss: '222.6 MiB' },
+        { id: 'q8-kvint8', label: 'Q8_0 + KV-INT8 (--int8 --kv-int8)', prefill: 94.65, decode: 57.30, speedup: '4.52x', rss: '205.1 MiB' },
+      ];
+
+      const state = {
+        manifest: null,
+        entries: [],
+        activeEntry: null,
+        trace: null,
+        idx: 0,
+        peakIdx: 0,
+        maxH: 1,
+        plotGeom: null,
+      };
+
+      const el = id => document.getElementById(id);
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function tokDisplay(raw) {
+        const s = String(raw);
+        if (s === '\n' || s === '\r\n') return { text: '¶', ws: true, nl: true };
+        if (s === '\t') return { text: '→', ws: true, nl: false };
+        if (/^ +$/.test(s)) return { text: '·'.repeat(Math.min(s.length, 4)), ws: true, nl: false };
+        const rendered = s.replace(/\n/g, '¶').replace(/^ /, '·');
+        return { text: rendered, ws: false, nl: s.endsWith('\n') };
+      }
+
+      function tokLedger(raw) {
+        const s = String(raw);
+        if (s === '\n') return '¶ (newline)';
+        if (s === '\t') return '→ (tab)';
+        if (/^ +$/.test(s)) return '·'.repeat(s.length) + ' (space)';
+        return s.replace(/\n/g, '¶').replace(/ /g, '·');
+      }
+
+      function inferConfigLabel(entry, d) {
+        if (entry && entry.config_id === 'legacy-v1') return 'legacy v1 (flags unlabeled)';
+        if (entry && entry.config_id === 'int8') return 'pre-Q8_0 legacy INT8 GEMM';
+        if (entry && entry.config_id === 'int8-kvint8') return 'pre-Q8_0 legacy INT8 + KV-INT8';
+        if (d.use_int8 && d.use_kv_int8) return 'pre-Q8_0 legacy INT8 + KV-INT8';
+        if (d.use_int8) return 'pre-Q8_0 legacy INT8 GEMM';
+        if (d.opt_level === 0) return 'Scalar FP32';
+        if (d.opt_level === 1) return 'AVX2 FMA FP32';
+        if (d.opt_level === 2) return 'AVX2 + OpenMP FP32';
+        return 'legacy v1 (flags unlabeled)';
+      }
+
+      function inferBenchId(entry, d) {
+        if (entry && entry.config_id === 'legacy-v1') return null;
+        if (entry && (entry.config_id === 'int8' || entry.config_id === 'int8-kvint8')) return null;
+        if (d.use_int8) return null;
+        if (d.opt_level === 0) return 'fp32-scalar';
+        if (d.opt_level === 1) return 'fp32-avx2';
+        if (d.opt_level === 2) return 'fp32-avx2mt';
+        return null;
+      }
+
+      function stepInfo(st) {
+        const top5 = Array.isArray(st.top5) ? st.top5 : [];
+        const matchIdx = top5.findIndex(x => x.tok === st.token);
+        const rank = Number.isInteger(st.sampled_rank) && st.sampled_rank >= 1
+          ? st.sampled_rank
+          : (matchIdx >= 0 ? matchIdx + 1 : null);
+        const sampledP = typeof st.sampled_p === 'number' && Number.isFinite(st.sampled_p)
+          ? st.sampled_p
+          : (matchIdx >= 0 ? top5[matchIdx].p : null);
+        const top1P = typeof st.top1 === 'number' && Number.isFinite(st.top1)
+          ? st.top1
+          : (top5.length ? top5[0].p : 0);
+        const isTop1 = rank === 1 || (matchIdx === 0 && rank === null);
+        const outside = matchIdx === -1;
+        return { top5, matchIdx, rank, sampledP, top1P, isTop1, outside };
+      }
+
+      function showError(msg) {
+        const box = el('error-note');
+        if (!msg) {
+          box.hidden = true;
+          box.textContent = '';
+          return;
+        }
+        box.hidden = false;
+        box.textContent = msg;
+      }
+
+      function syncUrl() {
+        if (!state.activeEntry || !state.trace) return;
+        const params = new URLSearchParams(window.location.search);
+        params.set('trace', state.activeEntry.id);
+        params.set('step', String(state.idx + 1));
+        const url = window.location.pathname + '?' + params.toString();
+        try {
+          window.history.replaceState(null, '', url);
+        } catch (e) {}
+      }
+
+      function renderBench(entry, d) {
+        const activeId = inferBenchId(entry, d);
+        el('bench-body').innerHTML = REF_BENCH.map(r => {
+          const hit = activeId === r.id;
+          const flag = hit ? '<span class="trace-flag">this trace</span>' : '';
+          return '<tr class="' + (hit ? 'is-active-cfg' : '') + '">'
+            + '<td>' + esc(r.label) + flag + '</td>'
+            + '<td class="num">' + r.prefill.toFixed(2) + '</td>'
+            + '<td class="num">' + r.decode.toFixed(2) + '</td>'
+            + '<td class="num">' + esc(r.speedup) + '</td>'
+            + '<td class="num">' + esc(r.rss) + '</td>'
+            + '</tr>';
+        }).join('');
+      }
+
+      function renderSpec(entry, d) {
+        const id = entry ? entry.id : 'trace';
+        const cfg = inferConfigLabel(entry, d);
+        const threads = Number.isInteger(d.threads) ? (d.threads + ' thread' + (d.threads === 1 ? '' : 's')) : 'threads unrecorded';
+        const tempTxt = d.temp === 0
+          ? ('temp 0 greedy (dist_temp ' + (d.dist_temp ?? 1) + ')')
+          : ('temp ' + d.temp);
+        const pTok = Number.isInteger(d.prompt_tokens) ? (d.prompt_tokens + ' prompt') : 'prompt count unrecorded';
+        const gTok = d.steps.length + ' generated';
+        const recDate = (state.manifest && state.manifest.generated_at && entry && entry.config_id !== 'legacy-v1')
+          ? state.manifest.generated_at.slice(0, 10)
+          : 'date unrecorded';
+        el('spec-line').textContent = [id, cfg + ', ' + threads, tempTxt, pTok + ' + ' + gTok, 'recorded ' + recDate].join('  |  ');
+      }
+
+      function renderTape(d) {
+        const container = el('tape-prose');
+        container.innerHTML = '';
+
+        const promptSpan = document.createElement('span');
+        promptSpan.className = 'tok-prompt';
+        promptSpan.textContent = d.prompt;
+        container.appendChild(promptSpan);
+
+        const maxH = state.maxH || 1;
+        d.steps.forEach((st, i) => {
+          const disp = tokDisplay(st.token);
+          const ratio = st.entropy / maxH;
+          let entClass = 'ent-low';
+          if (i === state.peakIdx) entClass = 'ent-peak';
+          else if (ratio >= 0.70) entClass = 'ent-high';
+          else if (ratio >= 0.35) entClass = 'ent-mid';
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tok-btn ' + entClass + (disp.ws ? ' tok-ws' : '');
+          btn.dataset.step = String(i);
+          if (!disp.ws && disp.text.startsWith('·')) {
+            const dot = document.createElement('span');
+            dot.className = 'tok-dot';
+            dot.textContent = '·';
+            btn.appendChild(dot);
+            btn.appendChild(document.createTextNode(disp.text.slice(1)));
+          } else {
+            btn.textContent = disp.text;
+          }
+          const idTxt = Number.isInteger(st.token_id) ? ('token id ' + st.token_id) : ('step ' + (i + 1));
+          btn.title = idTxt + ', entropy ' + st.entropy.toFixed(2) + ' bits';
+          btn.setAttribute('aria-label', 'Step ' + (i + 1) + ', ' + st.token + ', ' + idTxt);
+          btn.addEventListener('click', () => selectStep(i));
+          container.appendChild(btn);
+
+          const tick = document.createElement('span');
+          tick.className = 'tok-tick';
+          tick.setAttribute('aria-hidden', 'true');
+          container.appendChild(tick);
+
+          if (disp.nl) {
+            container.appendChild(document.createElement('br'));
+          }
+        });
+      }
+
+      function renderLedger(st) {
+        const info = stepInfo(st);
+        const rkTxt = info.rank !== null ? String(info.rank) : 'outside top 5';
+        const distNote = state.trace && state.trace.temp === 0 ? ('  dist_temp ' + (state.trace.dist_temp ?? 1)) : '';
+        el('ledger-summary').textContent = 'entropy ' + st.entropy.toFixed(2) + ' bits  top-1 ' + (info.top1P * 100).toFixed(1) + '%  sampled rank ' + rkTxt + distNote;
+
+        const tbody = el('ledger-body');
+        tbody.innerHTML = '';
+
+        let top5Sum = 0;
+        info.top5.forEach((cand, r) => {
+          top5Sum += cand.p;
+          const isTop1 = r === 0;
+          const isSamp = info.matchIdx >= 0 ? r === info.matchIdx : (isTop1 && cand.tok === st.token);
+          const pct = cand.p * 100;
+          const width = Math.max(0, Math.min(100, pct));
+          const idCell = (isSamp && Number.isInteger(st.token_id)) ? String(st.token_id) : '—';
+          const tr = document.createElement('tr');
+          tr.className = (isSamp ? 'is-sampled ' : '') + (isTop1 ? 'is-top1' : '');
+          const mark = isTop1 ? '<span class="top1-mark" aria-hidden="true">■</span>' : '';
+          tr.innerHTML = '<td>' + mark + (r + 1) + (isTop1 ? '<span class="sr-only"> Top-1</span>' : '') + (isSamp ? '<span class="sr-only"> sampled</span>' : '') + '</td>'
+            + '<td class="ledger-tok" title="' + esc(tokLedger(cand.tok)) + '">' + esc(tokLedger(cand.tok)) + '</td>'
+            + '<td class="num">' + esc(idCell) + '</td>'
+            + '<td class="num">' + pct.toFixed(1) + '%</td>'
+            + '<td class="bar-cell"><div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:' + width.toFixed(1) + '%"></div></div></td>';
+          tbody.appendChild(tr);
+        });
+
+        const tailP = Math.max(0, 1 - top5Sum);
+        const tailPct = tailP * 100;
+        const tailRow = document.createElement('tr');
+        tailRow.className = 'is-tail';
+        tailRow.innerHTML = '<td>>5</td>'
+          + '<td>Tail</td>'
+          + '<td class="num">—</td>'
+          + '<td class="num">' + tailPct.toFixed(1) + '%</td>'
+          + '<td class="bar-cell"><div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:' + Math.max(0, Math.min(100, tailPct)).toFixed(1) + '%"></div></div></td>';
+        tbody.appendChild(tailRow);
+
+        if (info.outside) {
+          const sp = info.sampledP !== null ? (info.sampledP * 100) : null;
+          const sampRow = document.createElement('tr');
+          sampRow.className = 'is-sampled';
+          const idCell = Number.isInteger(st.token_id) ? String(st.token_id) : '—';
+          sampRow.innerHTML = '<td>' + esc(info.rank !== null ? 'sampled, rank ' + info.rank : 'sampled, >5') + '</td>'
+            + '<td class="ledger-tok" title="' + esc(tokLedger(st.token)) + '">' + esc(tokLedger(st.token)) + '</td>'
+            + '<td class="num">' + esc(idCell) + '</td>'
+            + '<td class="num">' + (sp !== null ? sp.toFixed(1) + '%' : 'n/a') + '</td>'
+            + '<td class="bar-cell"><div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:' + (sp !== null ? Math.max(0, Math.min(100, sp)).toFixed(1) : '0') + '%"></div></div></td>';
+          tbody.appendChild(sampRow);
+        }
+      }
+
+      function svgEl(tag, attrs) {
+        const node = document.createElementNS(SVG_NS, tag);
+        Object.keys(attrs).forEach(k => node.setAttribute(k, String(attrs[k])));
+        return node;
+      }
+
+      function drawStripChart(svg, values, yMax, yTicks, dotColor, formatTick) {
+        const rect = svg.getBoundingClientRect();
+        const W = Math.max(260, Math.floor(rect.width || 560));
+        const H = 120;
+        const padL = 40;
+        const padR = 12;
+        const padT = 10;
+        const padB = 22;
+        const pw = W - padL - padR;
+        const ph = H - padT - padB;
+        const n = values.length;
+
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        svg.innerHTML = '';
+
+        const xAt = i => n <= 1 ? padL + pw / 2 : padL + (i / (n - 1)) * pw;
+        const yAt = v => padT + ph - (Math.max(0, Math.min(yMax, v)) / (yMax || 1)) * ph;
+
+        state.plotGeom = { padL, pw, n };
+
+        // Horizontal gridlines in --rule only
+        yTicks.forEach(t => {
+          const y = yAt(t);
+          svg.appendChild(svgEl('line', { x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1), stroke: '#C9BFA9', 'stroke-width': 1 }));
+          const lbl = svgEl('text', {
+            x: padL - 6,
+            y: (y + 3.5).toFixed(1),
+            'text-anchor': 'end',
+            fill: '#8A8171',
+            'font-family': 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+            'font-size': 11,
+          });
+          lbl.textContent = formatTick(t);
+          svg.appendChild(lbl);
+        });
+
+        // X axis labels (1, mid, end)
+        const xTicks = n <= 1 ? [0] : [0, Math.floor((n - 1) / 2), n - 1];
+        xTicks.forEach(i => {
+          const x = xAt(i);
+          const lbl = svgEl('text', {
+            x: x.toFixed(1),
+            y: H - 5,
+            'text-anchor': i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle'),
+            fill: '#8A8171',
+            'font-family': 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+            'font-size': 11,
+          });
+          lbl.textContent = String(i + 1);
+          svg.appendChild(lbl);
+        });
+
+        // Active step vertical hairline
+        const ax = xAt(state.idx);
+        svg.appendChild(svgEl('line', { x1: ax.toFixed(1), x2: ax.toFixed(1), y1: padT, y2: padT + ph, stroke: '#C9BFA9', 'stroke-width': 1 }));
+
+        // Straight segments, no fill, no smoothing
+        const pts = values.map((v, i) => xAt(i).toFixed(1) + ',' + yAt(v).toFixed(1)).join(' ');
+        svg.appendChild(svgEl('polyline', {
+          points: pts,
+          fill: 'none',
+          stroke: '#1A1712',
+          'stroke-width': 1.5,
+          'stroke-linejoin': 'miter',
+        }));
+
+        // Active step marker dot (5px diameter => r=2.5)
+        const ay = yAt(values[state.idx]);
+        svg.appendChild(svgEl('circle', {
+          cx: ax.toFixed(1),
+          cy: ay.toFixed(1),
+          r: 3.5,
+          fill: dotColor,
+        }));
+      }
+
+      function renderCharts() {
+        if (!state.trace) return;
+        const steps = state.trace.steps;
+        const entVals = steps.map(s => s.entropy);
+        const top1Vals = steps.map(s => stepInfo(s).top1P * 100);
+        const peakH = Math.max(0.01, state.maxH);
+
+        drawStripChart(
+          el('chart-entropy'),
+          entVals,
+          peakH,
+          [0, peakH / 2, peakH],
+          '#B3261E',
+          v => v === 0 ? '0' : v.toFixed(1)
+        );
+        drawStripChart(
+          el('chart-top1'),
+          top1Vals,
+          100,
+          [0, 50, 100],
+          '#1D4E9E',
+          v => v.toFixed(0) + '%'
+        );
+      }
+
+      function selectStep(rawIdx, announce) {
+        if (!state.trace) return;
+        const max = state.trace.steps.length - 1;
+        const next = Math.max(0, Math.min(max, rawIdx));
+        state.idx = next;
+
+        const st = state.trace.steps[next];
+        el('step-readout').textContent = 'Step ' + (next + 1) + ' of ' + (max + 1);
+        el('btn-first').disabled = next === 0;
+        el('btn-prev').disabled = next === 0;
+        el('btn-next').disabled = next === max;
+
+        el('tape-prose').querySelectorAll('.tok-btn').forEach((btn, i) => {
+          btn.classList.toggle('is-active', i === next);
+          btn.setAttribute('aria-pressed', i === next ? 'true' : 'false');
+        });
+
+        renderLedger(st);
+        renderCharts();
+        syncUrl();
+
+        if (announce) {
+          el('sr-status').textContent = 'Step ' + (next + 1) + ' of ' + (max + 1) + ', entropy ' + st.entropy.toFixed(2) + ' bits';
+        }
+      }
+
+      function renderTrace(entry, d) {
+        if (!d || !Array.isArray(d.steps) || d.steps.length === 0) {
+          showError('Loaded trace has no decode steps.');
+          return;
+        }
+        showError('');
+        state.activeEntry = entry;
+        state.trace = d;
+
+        let peakIdx = 0;
+        let maxH = 0;
+        d.steps.forEach((s, i) => {
+          if (s.entropy > maxH) {
+            maxH = s.entropy;
+            peakIdx = i;
+          }
+        });
+        state.peakIdx = peakIdx;
+        state.maxH = maxH || 1;
+
+        renderSpec(entry, d);
+        renderTape(d);
+        renderBench(entry, d);
+
+        const params = new URLSearchParams(window.location.search);
+        const requestedStep = parseInt(params.get('step') || '1', 10);
+        const startIdx = Number.isInteger(requestedStep) && requestedStep >= 1 && requestedStep <= d.steps.length
+          ? requestedStep - 1
+          : 0;
+        selectStep(startIdx, false);
+      }
+
+      async function loadEntry(entry, preserveStep) {
+        try {
+          const res = await fetch('./' + entry.path, { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          el('sel-trace').value = entry.id;
+          if (!preserveStep) {
+            try {
+              const params = new URLSearchParams(window.location.search);
+              params.set('trace', entry.id);
+              params.set('step', '1');
+              window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
+            } catch (e) {}
+          }
+          renderTrace(entry, data);
+        } catch (err) {
+          showError('Could not load trace ' + entry.id + ' (' + err.message + ').');
+        }
+      }
+
+      function populateSelect(entries) {
+        const sel = el('sel-trace');
+        sel.innerHTML = entries.map(t => {
+          const cfg = t.config_id === 'legacy-v1' ? 'legacy v1 (unlabeled)'
+            : t.config_id === 'fp32-scalar' ? 'FP32 Scalar'
+            : t.config_id === 'fp32-avx2mt' ? 'FP32 AVX2+OMP'
+            : t.config_id === 'int8' ? 'pre-Q8_0 legacy INT8'
+            : 'pre-Q8_0 legacy INT8 + KV-INT8';
+          return '<option value="' + esc(t.id) + '">' + esc(t.prompt_label) + ' — ' + esc(cfg) + ' — T=' + esc(t.temp) + '</option>';
+        }).join('');
+      }
+
+      function handleChartClick(svg, ev) {
+        if (!state.trace || !state.plotGeom) return;
+        const rect = svg.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const { padL, pw, n } = state.plotGeom;
+        if (n <= 1) return selectStep(0, true);
+        const ratio = Math.max(0, Math.min(1, (x - padL) / pw));
+        selectStep(Math.round(ratio * (n - 1)), true);
+      }
+
+      function bindEvents() {
+        el('sel-trace').addEventListener('change', ev => {
+          const entry = state.entries.find(e => e.id === ev.target.value);
+          if (entry) loadEntry(entry, false);
+        });
+
+        el('btn-first').addEventListener('click', () => selectStep(0, true));
+        el('btn-prev').addEventListener('click', () => selectStep(state.idx - 1, true));
+        el('btn-next').addEventListener('click', () => selectStep(state.idx + 1, true));
+        el('btn-peak').addEventListener('click', () => selectStep(state.peakIdx, true));
+
+        el('chart-entropy').addEventListener('click', ev => handleChartClick(el('chart-entropy'), ev));
+        el('chart-top1').addEventListener('click', ev => handleChartClick(el('chart-top1'), ev));
+
+        document.addEventListener('keydown', ev => {
+          const tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : '';
+          if (tag === 'select' || tag === 'input' || tag === 'textarea') return;
+          if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+          if (ev.key === 'ArrowRight' || ev.key === 'j') {
+            ev.preventDefault();
+            selectStep(state.idx + 1, true);
+          } else if (ev.key === 'ArrowLeft' || ev.key === 'k') {
+            ev.preventDefault();
+            selectStep(state.idx - 1, true);
+          } else if (ev.key === 'Home') {
+            ev.preventDefault();
+            selectStep(0, true);
+          } else if (ev.key === 'End' && state.trace) {
+            ev.preventDefault();
+            selectStep(state.trace.steps.length - 1, true);
+          } else if (ev.key === 'e' || ev.key === 'p') {
+            ev.preventDefault();
+            selectStep(state.peakIdx, true);
+          }
+        });
+
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(renderCharts, 80);
+        });
+      }
+
+      async function init() {
+        bindEvents();
+        try {
+          const res = await fetch('./traces/manifest.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const manifest = await res.json();
+          state.manifest = manifest;
+          state.entries = Array.isArray(manifest.traces) ? manifest.traces : [];
+          populateSelect(state.entries);
+
+          const params = new URLSearchParams(window.location.search);
+          const wanted = params.get('trace');
+          const entry = state.entries.find(e => e.id === wanted)
+            || state.entries.find(e => e.id === manifest.default_trace_id)
+            || state.entries[0];
+
+          if (entry) {
+            await loadEntry(entry, Boolean(wanted));
+          } else {
+            showError('Manifest contains no traces.');
+          }
+        } catch (err) {
+          showError('Could not load trace manifest (' + err.message + '). Falling back to baseline trace.json.');
+          try {
+            const r = await fetch('./trace.json', { cache: 'no-store' });
+            const d = await r.json();
+            const fallbackEntry = { id: 'legacy-os-t08', path: 'trace.json', config_id: 'legacy-v1', prompt_label: 'Operating Systems', temp: d.temp };
+            state.entries = [fallbackEntry];
+            populateSelect(state.entries);
+            renderTrace(fallbackEntry, d);
+          } catch (e2) {
+            showError('Could not load traces. Serve visualizer/ over HTTP to inspect recorded runs.');
+          }
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

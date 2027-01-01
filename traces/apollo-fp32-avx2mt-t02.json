@@ -1,0 +1,990 @@
+{
+  "schema_version": 2,
+  "mode": "recorded",
+  "model": "GPT-2 small (124M)",
+  "kernel": "AVX2 + OpenMP FP32",
+  "opt_level": 2,
+  "use_int8": false,
+  "use_kv_int8": false,
+  "threads": 8,
+  "machine": "Intel Core i9-12900H (14C/20T, 15.7 GB RAM)",
+  "seed": 42,
+  "prompt": "In 1969, the Apollo 11 mission landed",
+  "prompt_tokens": 8,
+  "gen_tokens": 32,
+  "temp": 0.2,
+  "dist_temp": 0.2,
+  "top_k": 40,
+  "top_p": 0.95,
+  "min_p": 0.05,
+  "prefill_ms": 88.1067,
+  "prefill_tok_s": 90.799,
+  "decode_ms": 775.103,
+  "decode_tok_s": 41.2848,
+  "peak_rss_mb": 561.82,
+  "steps": [
+    {
+      "token": " on",
+      "token_id": 319,
+      "entropy": 0.0535368,
+      "top1": 0.994474,
+      "sampled_p": 0.994474,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " on",
+          "p": 0.994474
+        },
+        {
+          "tok": " in",
+          "p": 0.00451736
+        },
+        {
+          "tok": " safely",
+          "p": 0.000941214
+        },
+        {
+          "tok": " at",
+          "p": 6.70076e-05
+        },
+        {
+          "tok": " with",
+          "p": 1.69873e-07
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 0.0343033,
+      "top1": 0.996439,
+      "sampled_p": 0.996439,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.996439
+        },
+        {
+          "tok": " a",
+          "p": 0.00353747
+        },
+        {
+          "tok": " Earth",
+          "p": 2.13456e-05
+        },
+        {
+          "tok": " an",
+          "p": 1.88904e-06
+        },
+        {
+          "tok": " Mars",
+          "p": 6.00103e-08
+        }
+      ]
+    },
+    {
+      "token": " moon",
+      "token_id": 8824,
+      "entropy": 0.0311886,
+      "top1": 0.996798,
+      "sampled_p": 0.996798,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " moon",
+          "p": 0.996798
+        },
+        {
+          "tok": " Moon",
+          "p": 0.00319806
+        },
+        {
+          "tok": " lunar",
+          "p": 3.8289e-06
+        },
+        {
+          "tok": " surface",
+          "p": 1.28661e-08
+        },
+        {
+          "tok": " International",
+          "p": 1.40314e-09
+        }
+      ]
+    },
+    {
+      "token": ",",
+      "token_id": 11,
+      "entropy": 0.829995,
+      "top1": 0.823203,
+      "sampled_p": 0.823203,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": ",",
+          "p": 0.823203
+        },
+        {
+          "tok": ".",
+          "p": 0.134524
+        },
+        {
+          "tok": " and",
+          "p": 0.0398709
+        },
+        {
+          "tok": " in",
+          "p": 0.00118808
+        },
+        {
+          "tok": " with",
+          "p": 0.00100169
+        }
+      ]
+    },
+    {
+      "token": " and",
+      "token_id": 290,
+      "entropy": 0.125417,
+      "top1": 0.983185,
+      "sampled_p": 0.983185,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " and",
+          "p": 0.983185
+        },
+        {
+          "tok": " but",
+          "p": 0.0165955
+        },
+        {
+          "tok": " with",
+          "p": 7.41523e-05
+        },
+        {
+          "tok": " which",
+          "p": 4.48742e-05
+        },
+        {
+          "tok": " the",
+          "p": 3.1807e-05
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 0.0906386,
+      "top1": 0.990942,
+      "sampled_p": 0.990942,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.990942
+        },
+        {
+          "tok": " it",
+          "p": 0.00496428
+        },
+        {
+          "tok": " in",
+          "p": 0.00211024
+        },
+        {
+          "tok": " NASA",
+          "p": 0.00138013
+        },
+        {
+          "tok": " was",
+          "p": 0.000309381
+        }
+      ]
+    },
+    {
+      "token": " first",
+      "token_id": 717,
+      "entropy": 2.08616,
+      "top1": 0.407914,
+      "sampled_p": 0.289563,
+      "sampled_rank": 2,
+      "top5": [
+        {
+          "tok": " Apollo",
+          "p": 0.407914
+        },
+        {
+          "tok": " first",
+          "p": 0.289563
+        },
+        {
+          "tok": " astronauts",
+          "p": 0.176958
+        },
+        {
+          "tok": " crew",
+          "p": 0.0740897
+        },
+        {
+          "tok": " spacecraft",
+          "p": 0.0233789
+        }
+      ]
+    },
+    {
+      "token": " human",
+      "token_id": 1692,
+      "entropy": 1.45031,
+      "top1": 0.690028,
+      "sampled_p": 0.690028,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " human",
+          "p": 0.690028
+        },
+        {
+          "tok": " crew",
+          "p": 0.18753
+        },
+        {
+          "tok": " astronauts",
+          "p": 0.0438129
+        },
+        {
+          "tok": " manned",
+          "p": 0.0344248
+        },
+        {
+          "tok": " man",
+          "p": 0.0294343
+        }
+      ]
+    },
+    {
+      "token": " to",
+      "token_id": 284,
+      "entropy": 0.231419,
+      "top1": 0.969795,
+      "sampled_p": 0.969795,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " to",
+          "p": 0.969795
+        },
+        {
+          "tok": " crew",
+          "p": 0.0148202
+        },
+        {
+          "tok": " astronauts",
+          "p": 0.0146337
+        },
+        {
+          "tok": " on",
+          "p": 0.000358233
+        },
+        {
+          "tok": "-",
+          "p": 0.000199302
+        }
+      ]
+    },
+    {
+      "token": " land",
+      "token_id": 1956,
+      "entropy": 1.7546,
+      "top1": 0.552237,
+      "sampled_p": 0.552237,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " land",
+          "p": 0.552237
+        },
+        {
+          "tok": " walk",
+          "p": 0.228569
+        },
+        {
+          "tok": " orbit",
+          "p": 0.157891
+        },
+        {
+          "tok": " leave",
+          "p": 0.033122
+        },
+        {
+          "tok": " fly",
+          "p": 0.00901313
+        }
+      ]
+    },
+    {
+      "token": " on",
+      "token_id": 319,
+      "entropy": 7.98655e-05,
+      "top1": 0.999996,
+      "sampled_p": 0.999996,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " on",
+          "p": 0.999996
+        },
+        {
+          "tok": " there",
+          "p": 2.25433e-06
+        },
+        {
+          "tok": " in",
+          "p": 1.63367e-06
+        },
+        {
+          "tok": " was",
+          "p": 1.11302e-08
+        },
+        {
+          "tok": " safely",
+          "p": 6.94219e-09
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 0.00584311,
+      "top1": 0.999541,
+      "sampled_p": 0.999541,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 0.999541
+        },
+        {
+          "tok": " it",
+          "p": 0.000446638
+        },
+        {
+          "tok": " a",
+          "p": 1.27863e-05
+        },
+        {
+          "tok": " that",
+          "p": 6.28793e-08
+        },
+        {
+          "tok": " Earth",
+          "p": 1.88959e-08
+        }
+      ]
+    },
+    {
+      "token": " moon",
+      "token_id": 8824,
+      "entropy": 0.00219834,
+      "top1": 0.999845,
+      "sampled_p": 0.999845,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " moon",
+          "p": 0.999845
+        },
+        {
+          "tok": " surface",
+          "p": 0.000154422
+        },
+        {
+          "tok": " lunar",
+          "p": 4.39027e-07
+        },
+        {
+          "tok": " planet",
+          "p": 2.7555e-07
+        },
+        {
+          "tok": " Moon",
+          "p": 1.72177e-07
+        }
+      ]
+    },
+    {
+      "token": " was",
+      "token_id": 373,
+      "entropy": 0.00203314,
+      "top1": 0.999872,
+      "sampled_p": 0.999872,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " was",
+          "p": 0.999872
+        },
+        {
+          "tok": ".",
+          "p": 6.45929e-05
+        },
+        {
+          "tok": ",",
+          "p": 3.94199e-05
+        },
+        {
+          "tok": " had",
+          "p": 2.2233e-05
+        },
+        {
+          "tok": " landed",
+          "p": 1.19788e-06
+        }
+      ]
+    },
+    {
+      "token": " a",
+      "token_id": 257,
+      "entropy": 1.70268,
+      "top1": 0.596894,
+      "sampled_p": 0.135002,
+      "sampled_rank": 3,
+      "top5": [
+        {
+          "tok": " Neil",
+          "p": 0.596894
+        },
+        {
+          "tok": " John",
+          "p": 0.149868
+        },
+        {
+          "tok": " a",
+          "p": 0.135002
+        },
+        {
+          "tok": " the",
+          "p": 0.10221
+        },
+        {
+          "tok": " Apollo",
+          "p": 0.00883128
+        }
+      ]
+    },
+    {
+      "token": " woman",
+      "token_id": 2415,
+      "entropy": 0.883119,
+      "top1": 0.798912,
+      "sampled_p": 0.157834,
+      "sampled_rank": 2,
+      "top5": [
+        {
+          "tok": " man",
+          "p": 0.798912
+        },
+        {
+          "tok": " woman",
+          "p": 0.157834
+        },
+        {
+          "tok": " young",
+          "p": 0.0423821
+        },
+        {
+          "tok": " NASA",
+          "p": 0.000470564
+        },
+        {
+          "tok": " British",
+          "p": 0.000182451
+        }
+      ]
+    },
+    {
+      "token": " named",
+      "token_id": 3706,
+      "entropy": 0.000944958,
+      "top1": 0.999942,
+      "sampled_p": 0.999942,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " named",
+          "p": 0.999942
+        },
+        {
+          "tok": ",",
+          "p": 4.48616e-05
+        },
+        {
+          "tok": ".",
+          "p": 1.22129e-05
+        },
+        {
+          "tok": " called",
+          "p": 6.90733e-07
+        },
+        {
+          "tok": " who",
+          "p": 3.01236e-09
+        }
+      ]
+    },
+    {
+      "token": " Sally",
+      "token_id": 25737,
+      "entropy": 0.806871,
+      "top1": 0.851343,
+      "sampled_p": 0.851343,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " Sally",
+          "p": 0.851343
+        },
+        {
+          "tok": " Mary",
+          "p": 0.106334
+        },
+        {
+          "tok": " Elizabeth",
+          "p": 0.0312448
+        },
+        {
+          "tok": " Ros",
+          "p": 0.00349115
+        },
+        {
+          "tok": " Susan",
+          "p": 0.0023176
+        }
+      ]
+    },
+    {
+      "token": " Ride",
+      "token_id": 21640,
+      "entropy": 0.00242198,
+      "top1": 0.999839,
+      "sampled_p": 0.999839,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " Ride",
+          "p": 0.999839
+        },
+        {
+          "tok": " Yates",
+          "p": 0.000118522
+        },
+        {
+          "tok": " Hansen",
+          "p": 3.84631e-05
+        },
+        {
+          "tok": " Johnson",
+          "p": 1.81477e-06
+        },
+        {
+          "tok": " Field",
+          "p": 1.30195e-06
+        }
+      ]
+    },
+    {
+      "token": ".",
+      "token_id": 13,
+      "entropy": 0.0171992,
+      "top1": 0.998397,
+      "sampled_p": 0.998397,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": ".",
+          "p": 0.998397
+        },
+        {
+          "tok": ",",
+          "p": 0.00160326
+        },
+        {
+          "tok": " (",
+          "p": 7.28834e-08
+        },
+        {
+          "tok": " who",
+          "p": 4.80542e-09
+        },
+        {
+          "tok": " .",
+          "p": 5.81542e-10
+        }
+      ]
+    },
+    {
+      "token": "\n",
+      "token_id": 198,
+      "entropy": 0.165085,
+      "top1": 0.9803,
+      "sampled_p": 0.9803,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "\n",
+          "p": 0.9803
+        },
+        {
+          "tok": " She",
+          "p": 0.0126397
+        },
+        {
+          "tok": " The",
+          "p": 0.00556554
+        },
+        {
+          "tok": " In",
+          "p": 0.000999065
+        },
+        {
+          "tok": " Sally",
+          "p": 0.000478188
+        }
+      ]
+    },
+    {
+      "token": "\n",
+      "token_id": 198,
+      "entropy": 0,
+      "top1": 1,
+      "sampled_p": 1,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "\n",
+          "p": 1
+        },
+        {
+          "tok": ".",
+          "p": 1.67005e-21
+        },
+        {
+          "tok": "\"",
+          "p": 1.07653e-22
+        },
+        {
+          "tok": " (",
+          "p": 8.22888e-23
+        },
+        {
+          "tok": "\n\n",
+          "p": 5.91476e-23
+        }
+      ]
+    },
+    {
+      "token": "The",
+      "token_id": 464,
+      "entropy": 0.941318,
+      "top1": 0.76633,
+      "sampled_p": 0.76633,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": "The",
+          "p": 0.76633
+        },
+        {
+          "tok": "In",
+          "p": 0.206721
+        },
+        {
+          "tok": "\"",
+          "p": 0.0207335
+        },
+        {
+          "tok": "S",
+          "p": 0.00215522
+        },
+        {
+          "tok": "A",
+          "p": 0.00184582
+        }
+      ]
+    },
+    {
+      "token": " first",
+      "token_id": 717,
+      "entropy": 0.933362,
+      "top1": 0.699351,
+      "sampled_p": 0.699351,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " first",
+          "p": 0.699351
+        },
+        {
+          "tok": " Apollo",
+          "p": 0.294853
+        },
+        {
+          "tok": " woman",
+          "p": 0.00331564
+        },
+        {
+          "tok": " next",
+          "p": 0.00147549
+        },
+        {
+          "tok": " story",
+          "p": 0.000558787
+        }
+      ]
+    },
+    {
+      "token": " human",
+      "token_id": 1692,
+      "entropy": 0.089479,
+      "top1": 0.98995,
+      "sampled_p": 0.98995,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " human",
+          "p": 0.98995
+        },
+        {
+          "tok": " woman",
+          "p": 0.00877455
+        },
+        {
+          "tok": " humans",
+          "p": 0.00046781
+        },
+        {
+          "tok": " person",
+          "p": 0.000300129
+        },
+        {
+          "tok": " female",
+          "p": 0.000255409
+        }
+      ]
+    },
+    {
+      "token": " to",
+      "token_id": 284,
+      "entropy": 9.07965e-06,
+      "top1": 1,
+      "sampled_p": 1,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " to",
+          "p": 1
+        },
+        {
+          "tok": " on",
+          "p": 2.39199e-07
+        },
+        {
+          "tok": " astronauts",
+          "p": 5.54697e-08
+        },
+        {
+          "tok": " astronaut",
+          "p": 3.12814e-08
+        },
+        {
+          "tok": "-",
+          "p": 2.41451e-08
+        }
+      ]
+    },
+    {
+      "token": " land",
+      "token_id": 1956,
+      "entropy": 0.0307149,
+      "top1": 0.996986,
+      "sampled_p": 0.996986,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " land",
+          "p": 0.996986
+        },
+        {
+          "tok": " walk",
+          "p": 0.00287796
+        },
+        {
+          "tok": " go",
+          "p": 4.03218e-05
+        },
+        {
+          "tok": " fly",
+          "p": 3.20611e-05
+        },
+        {
+          "tok": " leave",
+          "p": 3.15833e-05
+        }
+      ]
+    },
+    {
+      "token": " on",
+      "token_id": 319,
+      "entropy": 1.74533e-07,
+      "top1": 1,
+      "sampled_p": 1,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " on",
+          "p": 1
+        },
+        {
+          "tok": " in",
+          "p": 6.36034e-09
+        },
+        {
+          "tok": " a",
+          "p": 3.90968e-11
+        },
+        {
+          "tok": " the",
+          "p": 4.32685e-13
+        },
+        {
+          "tok": " at",
+          "p": 1.44135e-13
+        }
+      ]
+    },
+    {
+      "token": " the",
+      "token_id": 262,
+      "entropy": 8.15257e-07,
+      "top1": 1,
+      "sampled_p": 1,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " the",
+          "p": 1
+        },
+        {
+          "tok": " a",
+          "p": 3.23246e-08
+        },
+        {
+          "tok": " Earth",
+          "p": 2.58188e-10
+        },
+        {
+          "tok": " Mars",
+          "p": 7.54865e-11
+        },
+        {
+          "tok": " an",
+          "p": 4.46821e-12
+        }
+      ]
+    },
+    {
+      "token": " moon",
+      "token_id": 8824,
+      "entropy": 1.13229e-05,
+      "top1": 1,
+      "sampled_p": 1,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " moon",
+          "p": 1
+        },
+        {
+          "tok": " Moon",
+          "p": 5.08194e-07
+        },
+        {
+          "tok": " lunar",
+          "p": 3.04582e-10
+        },
+        {
+          "tok": " surface",
+          "p": 7.64061e-14
+        },
+        {
+          "tok": " planet",
+          "p": 2.26678e-14
+        }
+      ]
+    },
+    {
+      "token": " was",
+      "token_id": 373,
+      "entropy": 0.00019874,
+      "top1": 0.999989,
+      "sampled_p": 0.999989,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " was",
+          "p": 0.999989
+        },
+        {
+          "tok": ",",
+          "p": 1.06265e-05
+        },
+        {
+          "tok": " is",
+          "p": 2.89266e-07
+        },
+        {
+          "tok": " in",
+          "p": 2.57979e-08
+        },
+        {
+          "tok": "\n",
+          "p": 9.25513e-09
+        }
+      ]
+    },
+    {
+      "token": " Sally",
+      "token_id": 25737,
+      "entropy": 0.562266,
+      "top1": 0.868234,
+      "sampled_p": 0.868234,
+      "sampled_rank": 1,
+      "top5": [
+        {
+          "tok": " Sally",
+          "p": 0.868234
+        },
+        {
+          "tok": " a",
+          "p": 0.131766
+        },
+        {
+          "tok": " an",
+          "p": 1.37344e-07
+        },
+        {
+          "tok": " the",
+          "p": 7.97752e-08
+        },
+        {
+          "tok": " Dr",
+          "p": 6.08161e-09
+        }
+      ]
+    }
+  ],
+  "id": "apollo-fp32-avx2mt-t02",
+  "recorded_at": "2026-12-21T00:26:09Z",
+  "command": "./build/nanoinfer --model models/gpt2_fp32.bin --tokenizer models/gpt2_tokenizer.bin --prompt \"In 1969, the Apollo 11 mission landed\" --max-tokens 32 --temp 0.2 --top-k 40 --top-p 0.95 --min-p 0.05 --seed 42 --opt 2 --json-trace visualizer/traces/apollo-fp32-avx2mt-t02.json"
+}
